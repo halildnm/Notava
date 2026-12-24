@@ -146,10 +146,10 @@
     <string name="dolby_atmos_open_failed">Kunde inte öppna Dolby Atmos-inställningar</string>
     <string name="update_available">Uppdatering tillgänglig: v%1$s</string>
     <string name="software_update">Programuppdatering</string>
-    <string name="update_available_body">bitchord %1$s finns att ladda ner.</string>
-    <string name="update_downloading_body">Laddar ner bitchord %1$s…</string>
-    <string name="update_ready_body">bitchord %1$s är redo att installeras.</string>
-    <string name="update_failed_body">Kunde inte ladda ner bitchord %1$s.</string>
+    <string name="update_available_body">Notava %1$s finns att ladda ner.</string>
+    <string name="update_downloading_body">Laddar ner Notava %1$s…</string>
+    <string name="update_ready_body">Notava %1$s är redo att installeras.</string>
+    <string name="update_failed_body">Kunde inte ladda ner Notava %1$s.</string>
     <string name="download_now">Ladda ner nu</string>
     <string name="install_now">Installera nu</string>
     <string name="later">Senare</string>
@@ -322,27 +322,6 @@
     <string name="app_icon">Appikon</string>
     <string name="app_icon_default">Standard</string>
     <string name="app_icon_monochrome" translatable="false">Monochrome</string>
-    <string name="app_icon_liquid_glass" translatable="false">Liquid Glass</string>
-    <string name="app_icon_liquid_glass_dark" translatable="false">Liquid Glass Dark</string>
-    <string name="app_icon_liquid_glass_clear" translatable="false">Liquid Glass Clear</string>
-    <string name="app_icon_liquid_glass_clear_dark" translatable="false">Liquid Glass Clear Dark</string>
-    <string name="app_icon_samsung_glass" translatable="false">Samsung Glass</string>
-    <string name="app_icon_samsung_glass_dark" translatable="false">Samsung Glass Dark</string>
-    <string name="app_icon_samsung_glass_clear" translatable="false">Samsung Glass Clear</string>
-    <string name="app_icon_samsung_glass_clear_dark" translatable="false">Samsung Glass Clear Dark</string>
-    <string name="app_icon_pixel_glass" translatable="false">Pixel Glass</string>
-    <string name="app_icon_pixel_glass_dark" translatable="false">Pixel Glass Dark</string>
-    <string name="app_icon_pixel_glass_clear" translatable="false">Pixel Glass Clear</string>
-    <string name="app_icon_pixel_glass_clear_dark" translatable="false">Pixel Glass Clear Dark</string>
-    <string name="app_icon_neon_silver" translatable="false">Neon Silver</string>
-    <string name="app_icon_neon_cyan" translatable="false">Neon Cyan</string>
-    <string name="app_icon_neon_violet" translatable="false">Neon Violet</string>
-    <string name="app_icon_samsung_neon_silver" translatable="false">Samsung Neon Silver</string>
-    <string name="app_icon_samsung_neon_cyan" translatable="false">Samsung Neon Cyan</string>
-    <string name="app_icon_samsung_neon_violet" translatable="false">Samsung Neon Violet</string>
-    <string name="app_icon_pixel_neon_silver" translatable="false">Pixel Neon Silver</string>
-    <string name="app_icon_pixel_neon_cyan" translatable="false">Pixel Neon Cyan</string>
-    <string name="app_icon_pixel_neon_violet" translatable="false">Pixel Neon Violet</string>
     <string name="theme">Tema</string>
     <string name="font">Typsnitt</string>
     <string name="font_default">Standard</string>

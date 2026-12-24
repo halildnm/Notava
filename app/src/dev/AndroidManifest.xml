@@ -3,6 +3,6 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application
-        android:label="BitChord Dev"
+        android:label="Notava Dev"
         tools:replace="android:label" />
 </manifest>

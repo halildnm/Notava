@@ -1,0 +1,5 @@
+Notava v1.0.1 — Tam Marka ve Logo Temizliği:
+• Ana ekran sol üst logosu düzeltildi (sharedUi içinde kalan eski ikon Notava A1 vektör logosuyla değiştirildi).
+• Ana ekran, Karışımlar, Replay, TV ve Wear OS'te 1:1 logo oranları düzeltildi.
+• Eski alternatif uygulama simgeleri 3 sade Material 3 Notava simgesiyle (Varsayılan, Monokrom, Açık) değiştirildi; TV banner güncellendi.
+• Kalan BitChord metinleri ve Türkçe ek uyumu düzeltildi.

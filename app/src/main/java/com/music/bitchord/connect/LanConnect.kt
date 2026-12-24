@@ -424,7 +424,7 @@ object LanConnect {
         if (nsdListener != null || port == 0) return
         val nsd = app.getSystemService(Context.NSD_SERVICE) as? NsdManager ?: return
         val info = NsdServiceInfo().apply {
-            serviceName = _name.value.ifBlank { "BitChord" }
+            serviceName = _name.value.ifBlank { "Notava" }
             serviceType = ConnectProtocol.SERVICE_TYPE
             setPort(this@LanConnect.port)
             setAttribute("id", store?.deviceId)
@@ -461,7 +461,7 @@ object LanConnect {
         val hello = (ws.incoming.receive() as? Frame.Text)?.let { decode(it.readText()) } as? Hello
             ?: return ws.close(CloseReason(CloseReason.Codes.PROTOCOL_ERROR, "hello"))
         if (hello.v != ConnectProtocol.VERSION) {
-            ws.sendText(ConnectError("version", "BitChord ${BuildConfig.VERSION_NAME} speaks Connect v${ConnectProtocol.VERSION}"))
+            ws.sendText(ConnectError("version", "Notava ${BuildConfig.VERSION_NAME} speaks Connect v${ConnectProtocol.VERSION}"))
             return ws.close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, "version"))
         }
         val clientNonce = Base64.decode(hello.nonce, Base64.NO_WRAP)

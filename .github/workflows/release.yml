@@ -122,20 +122,22 @@ jobs:
 
           # Verify Fastlane metadata length limits
           python3 - << 'PY'
-          import os
+          import os, re
+          gradle = open("build.gradle.kts", encoding="utf-8").read()
+          vcode = re.search(r'extra\["bitchordVersionCode"\]\s*=\s*(\d+)', gradle).group(1)
           for loc in ("en-US", "tr-TR"):
               base = f"fastlane/metadata/android/{loc}"
               title = open(f"{base}/title.txt", encoding="utf-8").read().strip()
               short = open(f"{base}/short_description.txt", encoding="utf-8").read().strip()
               full = open(f"{base}/full_description.txt", encoding="utf-8").read().strip()
-              clog = open(f"{base}/changelogs/100.txt", encoding="utf-8").read().strip()
+              clog = open(f"{base}/changelogs/{vcode}.txt", encoding="utf-8").read().strip()
               assert 0 < len(title) <= 30, f"{loc} title too long: {len(title)}"
               assert 0 < len(short) <= 80, f"{loc} short_description too long: {len(short)}"
               assert 0 < len(full) <= 4000, f"{loc} full_description too long: {len(full)}"
-              assert 0 < len(clog) <= 500, f"{loc} changelog too long: {len(clog)}"
+              assert 0 < len(clog) <= 500, f"{loc} changelog ({vcode}.txt) too long: {len(clog)}"
               assert os.path.isfile(f"{base}/images/icon.png"), f"{loc} icon.png missing"
               assert os.path.isfile(f"{base}/images/featureGraphic.png"), f"{loc} featureGraphic.png missing"
-              print(f"Fastlane OK [{loc}]: title={len(title)}, short={len(short)}, full={len(full)}, changelog={len(clog)}")
+              print(f"Fastlane OK [{loc}] vcode={vcode}: title={len(title)}, short={len(short)}, full={len(full)}, changelog={len(clog)}")
           PY
           echo "F-Droid FOSS hygiene checks PASSED!"
 

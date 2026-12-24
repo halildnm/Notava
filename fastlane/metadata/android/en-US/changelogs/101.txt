@@ -1,0 +1,5 @@
+Notava v1.0.1 — Full Brand Identity Cleanup:
+• Fixed the Home screen top-left logo (replaced remaining upstream icon in sharedUi with Notava's unclipped A1 mark).
+• Fixed 1:1 logo proportions across Home, Mixes, Top Picks, Onboarding, Replay, TV, and Wear OS.
+• Replaced all alternate launcher icons with 3 pure-vector Material 3 Notava icons (Default, Monochrome, Light) and refreshed TV/Play Store graphics.
+• Cleaned remaining BitChord UI strings and Turkish suffix grammar.

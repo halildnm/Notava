@@ -137,7 +137,7 @@ object FallbackReportBuilder {
             musicalAnalysis = musicalAnalysis,
             lyricalThemes = lyricalThemes,
             similarVibe = emptyList(),
-            sources = facts.sourceLabels().ifEmpty { listOf("BitChord") },
+            sources = facts.sourceLabels().ifEmpty { listOf("Notava") },
         )
     }
 
@@ -160,8 +160,8 @@ object FallbackReportBuilder {
         val overview = when {
             facts.wikipedia != null -> facts.wikipedia.extract.trim()
             !ctx.youtubeBio.isNullOrBlank() -> ctx.youtubeBio.trim()
-            tr -> "${ctx.name}, BitChord üzerinde öne çıkan şarkıları ve yayınlarıyla yer alan bir sanatçıdır."
-            else -> "${ctx.name} is a featured recording artist on BitChord."
+            tr -> "${ctx.name}, Notava üzerinde öne çıkan şarkıları ve yayınlarıyla yer alan bir sanatçıdır."
+            else -> "${ctx.name} is a featured recording artist on Notava."
         }
 
         val significance = buildString {
@@ -251,7 +251,7 @@ object FallbackReportBuilder {
             musicalStyle = musicalStyle,
             keyMilestones = milestones,
             funFacts = emptyList(),
-            sources = facts.sourceLabels().ifEmpty { listOf("BitChord") },
+            sources = facts.sourceLabels().ifEmpty { listOf("Notava") },
         )
     }
 
