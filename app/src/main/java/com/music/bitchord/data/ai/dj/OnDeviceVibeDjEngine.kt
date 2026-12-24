@@ -220,7 +220,7 @@ object OnDeviceVibeDjEngine {
             .toList()
     }
 
-    private fun loadLocalCandidates(snapshot: TasteProfileSnapshot): List<Song> {
+    private suspend fun loadLocalCandidates(snapshot: TasteProfileSnapshot): List<Song> {
         val pool = LinkedHashMap<String, Song>()
         runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH).songs }
             .getOrDefault(emptyList())
