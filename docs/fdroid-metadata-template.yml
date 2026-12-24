@@ -28,8 +28,8 @@ Builds:
     rm:
       - app/libs
       - app/src/full
+      - tv
       - wearos
-      - tv/src/main/res/font
     ndk: r27c
 
 AutoUpdateMode: Version v%v

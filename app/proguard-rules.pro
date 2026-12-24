@@ -42,7 +42,10 @@
 # ---- Native and crypto --------------------------------------------------------
 # ONNX Runtime and QuickJS are called from JNI, which R8 cannot see. SMBJ picks
 # its authenticators and event bus handlers reflectively.
+# In FOSS / F-Droid builds the prebuilt ONNX Runtime AAR is intentionally omitted
+# and AutomixModels disables ONNX loading, so ai.onnxruntime.* is never instantiated.
 -keep class ai.onnxruntime.** { *; }
+-dontwarn ai.onnxruntime.**
 -keep class com.hierynomus.** { *; }
 -keep class net.engio.mbassy.** { *; }
 # BouncyCastle needs no keep rule: SMBJ (BCSecurityProvider), libadb (pairing's

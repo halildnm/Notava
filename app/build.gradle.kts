@@ -136,12 +136,6 @@ android {
         }
     }
 
-    // The phone <-> watch protocol, one file shared with the watch app so the
-    // two cannot drift. See wearos/protocol/.../WearProtocol.kt.
-    sourceSets {
-        getByName("main") { java.srcDir("../wearos/protocol") }
-    }
-
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -173,6 +167,13 @@ android {
             dimension = "env"
             applicationId = "io.github.halildnm.notava"
         }
+    }
+
+    // The phone <-> watch protocol, one file shared with the watch app so the
+    // two cannot drift. Scoped to `full` so FOSS/F-Droid builds stay independent
+    // of the `wearos` directory (see wearos/protocol/.../WearProtocol.kt).
+    sourceSets {
+        getByName("full") { java.srcDir("../wearos/protocol") }
     }
 
     signingConfigs {
