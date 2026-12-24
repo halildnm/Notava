@@ -23,6 +23,20 @@
 
 ---
 
+## Download
+
+- **GitHub Releases (Direct APK):** Download the latest signed APK from [**Releases**](https://github.com/halildnm/Notava/releases/latest):
+  - **`NotavaFOSS-v1.0.0_arm64-v8a.apk`** *(Recommended — ~20 MB, 100% FOSS, zero Google Play Services)*
+  - **`NotavaFOSS-v1.0.0.apk`** *(FOSS Universal — all CPU architectures)*
+  - **`Notava-v1.0.0_arm64-v8a.apk`** *(Full Edition — adds Google Cast, Wear OS, Google Drive backup & in-app updates)*
+- **Obtainium (Auto-Updates from GitHub):** Add `https://github.com/halildnm/Notava` in [Obtainium](https://obtainium.imranr.dev/) and optionally filter APKs with `NotavaFOSS-.*_arm64-v8a\.apk` (for FOSS) or `Notava-v.*_arm64-v8a\.apk` (for Full).
+- **F-Droid / IzzyOnDroid:** FOSS flavor & Fastlane metadata are ready (`io.github.halildnm.notava`); submission metadata lives in [docs/fdroid-metadata-template.yml](docs/fdroid-metadata-template.yml).
+
+> **Signing Certificate SHA-256 (GitHub Releases):**  
+> `93:75:59:96:E3:11:F7:68:B1:44:1B:31:51:E8:A4:A3:35:A8:42:E7:16:E7:DB:63:A6:B5:60:61:D3:09:2E:25`
+
+---
+
 ## Features
 
 ### AI Music Intelligence (Privacy-First & On-Demand)

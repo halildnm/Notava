@@ -162,7 +162,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           VERSION_NAME=$(grep -E 'extra\["bitchordVersionName"\]' build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'extra\["bitchordVersionCode"\]' build.gradle.kts | sed -E 's/.*=\s*([0-9]+).*/\1/')
           TAG="v${VERSION_NAME}"
           mkdir -p release-apks
 
@@ -171,17 +173,63 @@ jobs:
           FULL_ARM64=$(ls app/build/outputs/apk/fullProd/release/*arm64-v8a*-release.apk | head -n 1)
           FULL_UNIV=$(ls app/build/outputs/apk/fullProd/release/*universal*-release.apk | head -n 1)
 
-          cp "$FOSS_ARM64" "release-apks/Notava-${TAG}-foss_arm64-v8a.apk"
-          cp "$FOSS_UNIV"  "release-apks/Notava-${TAG}-foss.apk"
+          # Distinct NotavaFOSS- prefix keeps FOSS APKs separate from Full in-app OTA (Notava- prefix)
+          # and gives IzzyOnDroid / Obtainium a clean regex target.
+          cp "$FOSS_ARM64" "release-apks/NotavaFOSS-${TAG}_arm64-v8a.apk"
+          cp "$FOSS_UNIV"  "release-apks/NotavaFOSS-${TAG}.apk"
           cp "$FULL_ARM64" "release-apks/Notava-${TAG}_arm64-v8a.apk"
           cp "$FULL_UNIV"  "release-apks/Notava-${TAG}.apk"
 
-          NOTES=$(git log -1 --pretty=format:"### %s%n%n%b")
+          # Verify APK signatures (v2/v3) on every published APK
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
+          CERT_SHA256=""
+          for apk in release-apks/*.apk; do
+            echo "Verifying signature: $apk"
+            CERT_OUT=$("$APKSIGNER" verify --print-certs "$apk")
+            echo "$CERT_OUT" | grep -E "Signer #1 certificate (DN|SHA-256)"
+            if [ -z "$CERT_SHA256" ]; then
+              CERT_SHA256=$(echo "$CERT_OUT" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
+            fi
+          done
+
+          (cd release-apks && sha256sum *.apk > SHA256SUMS.txt)
+          cat release-apks/SHA256SUMS.txt
+
+          EN_CLOG="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
+          TR_CLOG="fastlane/metadata/android/tr-TR/changelogs/${VERSION_CODE}.txt"
+          {
+            echo "## Notava ${TAG}"
+            echo ""
+            echo "### Download Guide / Hangi APK'yı İndirmeliyim?"
+            echo ""
+            echo "| File | Edition | Recommended For |"
+            echo "| --- | --- | --- |"
+            echo "| **\`NotavaFOSS-${TAG}_arm64-v8a.apk\`** | **FOSS (Recommended)** | Modern 64-bit Android phones — lightweight (~20 MB), zero Google Play Services, F-Droid/IzzyOnDroid flavor |"
+            echo "| \`NotavaFOSS-${TAG}.apk\` | FOSS (Universal) | Older 32-bit / x86_64 devices or if unsure about CPU architecture |"
+            echo "| **\`Notava-${TAG}_arm64-v8a.apk\`** | **Full** | Modern 64-bit phones — adds Google Cast, Wear OS companion, Google Drive backup, FFmpeg codecs & in-app updates |"
+            echo "| \`Notava-${TAG}.apk\` | Full (Universal) | Universal Full build for any CPU architecture |"
+            echo ""
+            if [ -f "$EN_CLOG" ]; then
+              echo "### What's New"
+              cat "$EN_CLOG"
+              echo ""
+            fi
+            if [ -f "$TR_CLOG" ]; then
+              echo "### Yenilikler (TR)"
+              cat "$TR_CLOG"
+              echo ""
+            fi
+            echo "### Verification"
+            echo "- **Package ID:** \`io.github.halildnm.notava\`"
+            echo "- **APK Signing Certificate SHA-256:** \`${CERT_SHA256}\`"
+            echo "- Checksums for every APK are published in \`SHA256SUMS.txt\`."
+          } > release-notes.md
+
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload "$TAG" release-apks/*.apk --repo "${{ github.repository }}" --clobber
-            gh release edit "$TAG" --repo "${{ github.repository }}" --latest --title "Notava ${TAG}" --notes "$NOTES"
+            gh release upload "$TAG" release-apks/* --repo "${{ github.repository }}" --clobber
+            gh release edit "$TAG" --repo "${{ github.repository }}" --latest --title "Notava ${TAG}" --notes-file release-notes.md
           else
-            gh release create "$TAG" release-apks/*.apk --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest --title "Notava ${TAG}" --notes "$NOTES"
+            gh release create "$TAG" release-apks/* --repo "${{ github.repository }}" --target "${{ github.sha }}" --latest --title "Notava ${TAG}" --notes-file release-notes.md
           fi
 
       - name: Upload Test Reports on Failure
