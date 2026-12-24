@@ -1,0 +1,17 @@
+Notava, dinlediği her şarkının ve sanatçının hikâyesini, tür kimliğini ve müzik tarihindeki yerini keşfetmek isteyenler için geliştirilmiş, tamamen ücretsiz ve açık kaynak (GPLv3) Material Design 3 müzik oynatıcısıdır.
+
+Yapay Zekâ Müzik Analizi (Gizlilik Odaklı & İsteğe Bağlı):
+• Şarkı Özeti: Oynatıcıdaki Yapay Zekâ sekmesinden veya herhangi bir şarkı menüsünden ana tür, alt türler, dönem, ruh hali etiketleri, şarkının hikâyesi, müzikal önemi ve söz temalarını anında inceleyin.
+• Sanatçı Profil Raporları: Sanatçı sayfalarında kariyer özeti, müzikal imza, müzik tarihindeki etkisi ve dönüm noktaları.
+• Çift Çalışma Modu: API anahtarı olmadan açık kaynak verileriyle (YouTube Music, MusicBrainz, Wikipedia) doğrudan çalışır; isterseniz ücretsiz Google Gemini API anahtarınızı ekleyerek (cihazda şifreli saklanır) zenginleştirebilirsiniz.
+• Kalıcı Yerel Önbellek: Üretilen özetler cihazda saklanır, arka planda gereksiz sorgu yapılmaz.
+
+Odyofil Oynatma ve Kütüphane:
+• YouTube Music akışı ve yerel müzik kütüphanesi (MP3, FLAC, Opus, OGG, WAV, M4A) desteği, kesintisiz çalma ve yumuşak geçiş (crossfade).
+• Cihaz içi DSP ses analizi (BPM ve müzik tonu tespiti) ile gelişmiş ekolayzer.
+• Eşzamanlı şarkı sözleri ve isteğe bağlı şarkı sözü çevirisi.
+• Gömülü kapak ve etiketlerle çevrimdışı indirme, SMB ve WebDAV klasör desteği, Android Auto ve ana ekran widget'ları.
+
+F-Droid (FOSS) Uyumluluğu:
+• Google Play Services (GMS), izleyici, reklam, kapalı kaynak yazı tipi/ikon ve uygulama içi APK güncelleyici içermez.
+• BitChord (GPL-3.0) projesi temel alınarak açık kaynak ilkeleriyle geliştirilmiştir.

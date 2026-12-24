@@ -1,0 +1,18 @@
+Notava is a free, open-source (GPLv3) Material Design Android music player built for listeners who want to understand the story, musical structure, and cultural context behind every track and artist.
+
+AI Music Intelligence (Privacy-First & On-Demand):
+• Song Summaries: Tap the AI tab in Now Playing or any track menu to explore primary genre, subgenres, era, mood tags, song story, musical significance, production notes, and lyrical themes.
+• Artist Profile Reports: Inline biography, musical signature, cultural impact, milestones, and career highlights on artist pages.
+• Dual Mode: Works out of the box with verified open-source music data (YouTube Music, MusicBrainz, Wikipedia) and optionally upgrades with your own free Google Gemini API key (BYOK, encrypted on-device, zero telemetry).
+• Local Persistent Cache: Generated insights are cached on-device by language so you never waste quota re-querying tracks.
+
+Audiophile Playback & Library:
+• Stream from YouTube Music or play your local audio library (MP3, FLAC, Opus, OGG, WAV, M4A) with gapless playback and true crossfade.
+• On-device DSP audio analysis (BPM & musical key estimation) and customizable equalizer.
+• Synchronized word-by-word lyrics and on-demand lyrics translation.
+• Offline downloads with embedded cover art and metadata, plus SMB and WebDAV library support.
+• Android Auto support, home screen widgets, and Listen Together rooms.
+
+Built for F-Droid (FOSS Flavor):
+• Zero Google Play Services (GMS), zero trackers, zero ads, zero proprietary fonts or icon packs, and no self-updating APK downloader.
+• Based on BitChord (GPL-3.0) with full open-source attribution.

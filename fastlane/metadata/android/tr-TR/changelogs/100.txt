@@ -1,0 +1,5 @@
+Notava v1.0.0 — İlk Açık Kaynak ve F-Droid Sürümü:
+• Minimal Material Design 3 marka kimliği ve monokrom uyarlanabilir ikon.
+• Saf FOSS sürümü (io.github.halildnm.notava): GMS, kapalı font/ikon, prebuilt ikili ve self-updater yok.
+• Yapay Zekâ Şarkı Özeti ve Sanatçı Raporları (Gemini 3.5 Flash-Lite / Helium / 3.8 / 3.6 + ücretsiz açık kaynak modu).
+• Cihaz içi DSP BPM/ton analizi, eşzamanlı sözler ve çevrimdışı indirme.

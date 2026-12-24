@@ -1,0 +1,5 @@
+Notava v1.0.0 — Initial F-Droid & Open-Source Release:
+• Minimal Material Design 3 identity and adaptive monochrome icon.
+• Pure FOSS flavor (io.github.halildnm.notava): zero GMS, zero Apple fonts/icons, zero prebuilt blobs, no self-updater.
+• AI Song Summaries & Artist Reports (Gemini 3.5 Flash-Lite / Helium / 3.8 / 3.6 failover + free open-source mode).
+• On-device DSP BPM/key analysis, synced lyrics, local library, and offline downloads.
