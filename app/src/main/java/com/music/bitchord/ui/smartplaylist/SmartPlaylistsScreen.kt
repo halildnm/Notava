@@ -80,6 +80,7 @@ fun SmartPlaylistsRouteHost(
     contentPadding: PaddingValues,
     onPlaySongs: (songs: List<Song>, startIndex: Int, title: String) -> Unit,
     onShowNotice: (String) -> Unit,
+    onOpenAiDj: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var selectedKind by remember(initialKind) { mutableStateOf(initialKind ?: SmartPlaylistKind.NEVER_SKIPPED) }
@@ -107,6 +108,12 @@ fun SmartPlaylistsRouteHost(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (onOpenAiDj != null) {
+                item(key = "ai_dj_cta") {
+                    com.music.bitchord.ui.ai.AiDjCompactBanner(onClick = onOpenAiDj)
+                }
+            }
+
             // 4 Smart Playlist cards
             item(key = "smart_cards") {
                 LazyRow(

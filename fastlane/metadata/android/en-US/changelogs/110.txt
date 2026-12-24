@@ -1,0 +1,3 @@
+- New: Notava AI DJ — describe any mood, scene, era, or BPM in natural language to curate a playable DJ flow with Curator Notes, per-track reasons, and 1-tap refinements.
+- New: Multi-Provider Open-Source AI Engine — connect local LAN Ollama, OpenRouter, Groq, or any OpenAI-compatible server alongside Google Gemini, plus zero-key on-device AI DJ curation.
+- Launch AI DJ directly from Explore, Smart Playlists, or any song's AI Report pane ("Start AI DJ flow from this song").

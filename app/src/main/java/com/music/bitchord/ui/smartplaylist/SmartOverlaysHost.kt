@@ -81,6 +81,7 @@ fun SmartOverlaysHost(
     onDismissAiSong: () -> Unit = {},
     onOpenAiSettings: () -> Unit = {},
     onDismissAiSettings: () -> Unit = {},
+    onLaunchAiDj: (prompt: String?, seedSong: Song?) -> Unit = { _, _ -> },
 ) {
     // D4: Home-screen widget deep-link consumer
     val pendingLaunch by QuickLaunchDeepLink.pending.collectAsStateWithLifecycle()
@@ -96,6 +97,14 @@ fun SmartOverlaysHost(
             }
             null -> Unit
         }
+    }
+
+    // Cross-window Notava AI DJ launch consumer (from Now Playing AI pane or Song AI sheet)
+    val pendingAiDj by com.music.bitchord.data.ai.dj.AiDjLaunchBus.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAiDj) {
+        val req = pendingAiDj ?: return@LaunchedEffect
+        com.music.bitchord.data.ai.dj.AiDjLaunchBus.clear()
+        onLaunchAiDj(req.initialPrompt, req.seedSong)
     }
 
     // P1 + P3 + P4: Playlist Studio
@@ -141,10 +150,14 @@ fun SmartOverlaysHost(
                 onOpenAiSettings()
             },
             onDismiss = onDismissAiSong,
+            onStartAiDj = { prompt, seed ->
+                onDismissAiSong()
+                onLaunchAiDj(prompt, seed)
+            },
         )
     }
 
-    // AI Settings sheet (Gemini API key, model & cache)
+    // AI Settings sheet (Gemini / OpenAI-Compatible / Ollama & cache)
     if (showAiSettings) {
         com.music.bitchord.ui.ai.AiSettingsSheet(
             onDismiss = onDismissAiSettings,

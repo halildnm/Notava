@@ -3276,6 +3276,20 @@ private fun BitChordApp(
                                         if (songs.isNotEmpty()) play(songs, startIndex)
                                     },
                                     onShowNotice = showQueueNotice,
+                                    onOpenAiDj = { navigator.push(AppRoute.AiDj()) },
+                                )
+                            } else if (pageRoute is AppRoute.AiDj) {
+                                com.music.bitchord.ui.ai.AiDjRouteHost(
+                                    initialPrompt = pageRoute.initialPrompt,
+                                    initialSeedSong = pageRoute.seedSong,
+                                    viewModel = viewModel,
+                                    contentPadding = listPadding,
+                                    onPlaySongs = { songs, startIndex, _ ->
+                                        if (songs.isNotEmpty()) play(songs, startIndex)
+                                    },
+                                    onQueueSongs = { songs -> queueSongs(songs, false) },
+                                    onOpenAiSettings = { showAiSettings = true },
+                                    onShowNotice = showQueueNotice,
                                 )
                             } else if (pageRoute == AppRoute.Replay) {
                                 ReplayScreen(
@@ -3850,9 +3864,14 @@ private fun BitChordApp(
                                     pullState = explorePull,
                                     contentPadding = listPadding,
                                     headerContent = {
-                                        ClipDiscoverPromoCard(
-                                            onClick = { navigator.push(AppRoute.ClipDiscover()) },
-                                        )
+                                        Column {
+                                            com.music.bitchord.ui.ai.AiDjPromoCard(
+                                                onClick = { navigator.push(AppRoute.AiDj()) },
+                                            )
+                                            ClipDiscoverPromoCard(
+                                                onClick = { navigator.push(AppRoute.ClipDiscover()) },
+                                            )
+                                        }
                                     },
                                 )
                                 TAB_SEARCH -> SearchScreen(
@@ -4196,6 +4215,7 @@ private fun BitChordApp(
                                 ?.takeIf { it.isNotBlank() }
                                 ?: stringResource(R.string.clip_discover_title)
                             is AppRoute.SmartPlaylists -> stringResource(R.string.smart_playlists_title)
+                            is AppRoute.AiDj -> stringResource(R.string.ai_dj_title)
                             AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                             AppRoute.Sources -> stringResource(R.string.sources)
                             AppRoute.ListenTogether -> stringResource(R.string.listen_together)
@@ -6089,6 +6109,10 @@ private fun BitChordApp(
             onDismissAiSong = { aiSongTarget = null },
             onOpenAiSettings = { showAiSettings = true },
             onDismissAiSettings = { showAiSettings = false },
+            onLaunchAiDj = { prompt, seed ->
+                dismissPlayer()
+                navigator.push(AppRoute.AiDj(initialPrompt = prompt, seedSong = seed))
+            },
         )
 
         if (showLyricsSources) {

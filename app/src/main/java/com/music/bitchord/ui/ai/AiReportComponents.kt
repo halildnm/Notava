@@ -127,6 +127,8 @@ fun SongAiReportBody(
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    onStartAiDj: (() -> Unit)? = null,
+    onSimilarVibeClick: ((String) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -211,10 +213,47 @@ fun SongAiReportBody(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(100.dp))
                                 .background(colors.chipBackground)
+                                .then(
+                                    if (onSimilarVibeClick != null) {
+                                        Modifier.clickable { onSimilarVibeClick(vibe) }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
                 }
+            }
+        }
+
+        if (onStartAiDj != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.calloutBackground)
+                    .border(0.75.dp, colors.calloutBorder, RoundedCornerShape(14.dp))
+                    .clickable(onClick = onStartAiDj)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.ai_dj_start_from_song),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 
@@ -577,11 +616,16 @@ fun AiReportFooterBar(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (source == AiReportSource.GEMINI) {
-                        val modelLabel = GeminiModel.displayNameFor(modelId)
-                        stringResource(R.string.ai_badge_gemini, modelLabel)
-                    } else {
-                        stringResource(R.string.ai_badge_fallback)
+                    text = when (source) {
+                        AiReportSource.GEMINI -> {
+                            val modelLabel = GeminiModel.displayNameFor(modelId)
+                            stringResource(R.string.ai_badge_gemini, modelLabel)
+                        }
+                        AiReportSource.OPENAI_COMPATIBLE -> {
+                            val modelLabel = modelId?.takeIf { it.isNotBlank() } ?: "OpenAI"
+                            stringResource(R.string.ai_badge_openai, modelLabel)
+                        }
+                        AiReportSource.FALLBACK -> stringResource(R.string.ai_badge_fallback)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,

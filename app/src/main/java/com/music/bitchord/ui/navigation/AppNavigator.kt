@@ -70,6 +70,12 @@ sealed interface AppRoute {
     data class SmartPlaylists(
         val initialKind: SmartPlaylistKind? = null,
     ) : AppRoute
+
+    /** Natural-language Notava AI DJ flow & playlist studio. */
+    data class AiDj(
+        val initialPrompt: String? = null,
+        val seedSong: Song? = null,
+    ) : AppRoute
 }
 
 /**

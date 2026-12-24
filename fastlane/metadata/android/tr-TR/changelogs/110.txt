@@ -1,0 +1,3 @@
+- Yeni: Notava AI DJ — ruh halini, ortamı, dönemi veya BPM'i doğal dille yaz; Küratör Notu, parça bazlı seçim nedeni ve tek dokunuşla atmosfer ayarıyla anında çalınabilir DJ akışı oluştur.
+- Yeni: Çoklu Açık Kaynak AI Motoru — Google Gemini yanında yerel ağdaki Ollama, OpenRouter, Groq veya OpenAI-uyumlu sunucular + sıfır API anahtarlı cihaz-içi AI DJ modu.
+- Keşfet, Akıllı Listeler ve çalan şarkının AI sekmesinden tek dokunuşla AI DJ akışı başlat.

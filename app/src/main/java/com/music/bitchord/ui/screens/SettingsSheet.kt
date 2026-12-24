@@ -1116,14 +1116,13 @@ fun SettingsScreen(
             }
             val aiSettingsTitle = stringResource(R.string.ai_settings_title)
             val aiKeyRev by com.music.bitchord.data.ai.AiKeyStore.revision.collectAsStateWithLifecycle()
-            val aiModel by com.music.bitchord.data.ai.AiKeyStore.selectedModel.collectAsStateWithLifecycle()
-            val aiKeyActive = remember(aiKeyRev) { com.music.bitchord.data.ai.AiKeyStore.hasAnyKey() }
-            row(aiSettingsTitle, "ai", "gemini", "summary", "report", "artist", "yapay zeka") {
+            val aiActiveLabel = remember(aiKeyRev) { com.music.bitchord.data.ai.AiKeyStore.activeProviderDisplayLabel() }
+            row(aiSettingsTitle, "ai", "dj", "gemini", "ollama", "openai", "summary", "report", "artist", "yapay zeka") {
                 SettingsRow(
                     icon = SfIcons.AutoAwesome,
                     title = aiSettingsTitle,
-                    subtitle = if (aiKeyActive) {
-                        stringResource(R.string.ai_settings_row_active, aiModel.displayName)
+                    subtitle = if (aiActiveLabel != null) {
+                        stringResource(R.string.ai_settings_row_active, aiActiveLabel)
                     } else {
                         stringResource(R.string.ai_settings_row_fallback)
                     },

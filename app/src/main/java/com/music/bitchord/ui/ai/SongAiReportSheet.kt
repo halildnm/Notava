@@ -59,6 +59,7 @@ fun SongAiReportSheet(
     song: Song,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
+    onStartAiDj: ((prompt: String?, seedSong: Song) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -196,6 +197,8 @@ fun SongAiReportSheet(
                     refreshing = loading,
                     onRefresh = { generate(true) },
                     onOpenSettings = onOpenSettings,
+                    onStartAiDj = onStartAiDj?.let { launch -> { launch(null, song) } },
+                    onSimilarVibeClick = onStartAiDj?.let { launch -> { vibe -> launch(vibe, song) } },
                 )
             }
 

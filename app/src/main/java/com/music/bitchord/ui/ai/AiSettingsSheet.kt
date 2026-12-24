@@ -49,19 +49,29 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.ai.AiConnectionTestResult
 import com.music.bitchord.data.ai.AiKeyOrigin
 import com.music.bitchord.data.ai.AiKeyStore
+import com.music.bitchord.data.ai.AiProviderKind
 import com.music.bitchord.data.ai.AiReportCache
 import com.music.bitchord.data.ai.GeminiAiClient
 import com.music.bitchord.data.ai.GeminiModel
+import com.music.bitchord.data.ai.OpenAiCompatibleAiClient
+import com.music.bitchord.data.ai.OpenAiPreset
 import com.music.bitchord.ui.theme.AccentRed
 import kotlinx.coroutines.launch
 
-/** Configuration sheet for optional Google Gemini API key, model selection, and report cache. */
+/**
+ * Configuration sheet for Notava's multi-provider AI engine:
+ * - Google Gemini (BYOK API key + model selector)
+ * - OpenAI-compatible / Local Ollama (endpoint URL, model ID, optional API key)
+ * - On-device report cache controls
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AiSettingsSheet(
@@ -70,17 +80,33 @@ fun AiSettingsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
+    val savedProvider by AiKeyStore.providerKind.collectAsStateWithLifecycle()
     val savedCustomKey by AiKeyStore.customApiKey.collectAsStateWithLifecycle()
     val savedModel by AiKeyStore.selectedModel.collectAsStateWithLifecycle()
+    val savedOpenAiUrl by AiKeyStore.openAiBaseUrl.collectAsStateWithLifecycle()
+    val savedOpenAiModel by AiKeyStore.openAiModel.collectAsStateWithLifecycle()
+    val savedOpenAiKey by AiKeyStore.openAiApiKey.collectAsStateWithLifecycle()
     val keyRev by AiKeyStore.revision.collectAsStateWithLifecycle()
     val cacheRev by AiReportCache.revision.collectAsStateWithLifecycle()
 
     val keyOrigin = remember(keyRev, savedCustomKey) { AiKeyStore.keyOrigin() }
+    val openAiReady = remember(keyRev, savedOpenAiUrl, savedOpenAiModel) { AiKeyStore.isOpenAiConfigured() }
+    val providerActive = remember(keyRev, savedProvider) { AiKeyStore.hasActiveProvider() }
     val cacheCount = remember(cacheRev) { AiReportCache.totalCount() }
 
+    var selectedTab by remember(savedProvider) { mutableStateOf(savedProvider) }
+
+    // Gemini tab fields
     var inputKey by remember(savedCustomKey) { mutableStateOf(savedCustomKey) }
     var chosenModel by remember(savedModel) { mutableStateOf(savedModel) }
     var showKey by remember { mutableStateOf(false) }
+
+    // OpenAI-compatible / Ollama tab fields
+    var inputBaseUrl by remember(savedOpenAiUrl) { mutableStateOf(savedOpenAiUrl) }
+    var inputOpenAiModel by remember(savedOpenAiModel) { mutableStateOf(savedOpenAiModel) }
+    var inputOpenAiKey by remember(savedOpenAiKey) { mutableStateOf(savedOpenAiKey) }
+    var showOpenAiKey by remember { mutableStateOf(false) }
+
     var testing by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusOk by remember { mutableStateOf(false) }
@@ -133,6 +159,39 @@ fun AiSettingsSheet(
                 }
             }
 
+            // Provider switcher pill
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ProviderTabButton(
+                    label = stringResource(R.string.ai_provider_gemini),
+                    selected = selectedTab == AiProviderKind.GEMINI,
+                    onClick = {
+                        selectedTab = AiProviderKind.GEMINI
+                        AiKeyStore.setProviderKind(AiProviderKind.GEMINI)
+                        statusText = null
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                ProviderTabButton(
+                    label = stringResource(R.string.ai_provider_openai_compatible),
+                    selected = selectedTab == AiProviderKind.OPENAI_COMPATIBLE,
+                    onClick = {
+                        selectedTab = AiProviderKind.OPENAI_COMPATIBLE
+                        if (openAiReady) {
+                            AiKeyStore.setProviderKind(AiProviderKind.OPENAI_COMPATIBLE)
+                        }
+                        statusText = null
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             // Status card
             Row(
                 modifier = Modifier
@@ -144,154 +203,326 @@ fun AiSettingsSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = if (keyOrigin == AiKeyOrigin.NONE) Icons.Rounded.AutoAwesome else Icons.Rounded.CheckCircle,
+                    imageVector = if (providerActive) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
                     contentDescription = null,
-                    tint = if (keyOrigin == AiKeyOrigin.NONE) MaterialTheme.colorScheme.onSurfaceVariant else AccentRed,
+                    tint = if (providerActive) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
+                    val statusHeadline = when {
+                        savedProvider == AiProviderKind.OPENAI_COMPATIBLE && openAiReady -> {
+                            stringResource(
+                                R.string.ai_status_openai_active,
+                                OpenAiCompatibleAiClient.providerBadgeName(savedOpenAiUrl),
+                                savedOpenAiModel,
+                            )
+                        }
+                        savedProvider == AiProviderKind.GEMINI && keyOrigin == AiKeyOrigin.USER_CUSTOM ->
+                            stringResource(R.string.ai_status_custom_key)
+                        savedProvider == AiProviderKind.GEMINI && keyOrigin == AiKeyOrigin.BUILD_CONFIG ->
+                            stringResource(R.string.ai_status_build_key)
+                        else -> stringResource(R.string.ai_status_fallback_only)
+                    }
                     Text(
-                        text = stringResource(
-                            when (keyOrigin) {
-                                AiKeyOrigin.USER_CUSTOM -> R.string.ai_status_custom_key
-                                AiKeyOrigin.BUILD_CONFIG -> R.string.ai_status_build_key
-                                AiKeyOrigin.NONE -> R.string.ai_status_fallback_only
-                            },
-                        ),
+                        text = statusHeadline,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = stringResource(R.string.ai_settings_helper),
+                        text = stringResource(
+                            if (selectedTab == AiProviderKind.OPENAI_COMPATIBLE) {
+                                R.string.ai_openai_helper
+                            } else {
+                                R.string.ai_settings_helper
+                            },
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
 
-            // API Key input
-            OutlinedTextField(
-                value = inputKey,
-                onValueChange = {
-                    inputKey = it
-                    statusText = null
-                },
-                label = { Text(stringResource(R.string.ai_settings_api_key_label)) },
-                placeholder = { Text("AIza...") },
-                singleLine = true,
-                visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    IconButton(onClick = { showKey = !showKey }) {
-                        Icon(
-                            imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            // Model selector chips
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.ai_settings_model_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    GeminiModel.entries.forEach { model ->
-                        val selected = chosenModel == model
-                        Text(
-                            text = model.displayName,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                                )
-                                .border(
-                                    width = 0.75.dp,
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    shape = RoundedCornerShape(100.dp),
-                                )
-                                .clickable {
-                                    chosenModel = model
-                                    AiKeyStore.setSelectedModel(model)
-                                    statusText = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
-                    }
-                }
-            }
-
-            if (!statusText.isNullOrBlank()) {
-                Text(
-                    text = statusText.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = if (statusOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (savedCustomKey.isNotBlank()) {
-                    OutlinedButton(
-                        enabled = !testing,
-                        onClick = {
-                            AiKeyStore.clearCustomApiKey()
-                            inputKey = ""
-                            statusOk = true
-                            statusText = savedLabel
-                        },
-                        modifier = Modifier.weight(0.9f),
-                    ) {
-                        Text(stringResource(R.string.remove), maxLines = 1)
-                    }
-                }
-                Button(
-                    enabled = !testing && inputKey.isNotBlank(),
-                    onClick = {
-                        testing = true
+            if (selectedTab == AiProviderKind.GEMINI) {
+                // Gemini API Key input
+                OutlinedTextField(
+                    value = inputKey,
+                    onValueChange = {
+                        inputKey = it
                         statusText = null
-                        val candidate = inputKey.trim()
-                        scope.launch {
-                            when (val result = GeminiAiClient.testConnection(candidate, chosenModel)) {
-                                AiConnectionTestResult.Success -> {
-                                    AiKeyStore.setCustomApiKey(candidate)
-                                    AiKeyStore.setSelectedModel(chosenModel)
-                                    statusOk = true
-                                    statusText = testOkLabel
-                                }
-                                is AiConnectionTestResult.Failure -> {
-                                    statusOk = false
-                                    statusText = "$testFailedLabel (${result.reason})"
-                                }
-                            }
-                            testing = false
+                    },
+                    label = { Text(stringResource(R.string.ai_settings_api_key_label)) },
+                    placeholder = { Text("AIza...") },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     },
-                    modifier = Modifier.weight(1.2f),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Model selector chips
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.ai_settings_model_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GeminiModel.entries.forEach { model ->
+                            val selected = chosenModel == model
+                            Text(
+                                text = model.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                    )
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        shape = RoundedCornerShape(100.dp),
+                                    )
+                                    .clickable {
+                                        chosenModel = model
+                                        AiKeyStore.setSelectedModel(model)
+                                        statusText = null
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (!statusText.isNullOrBlank()) {
+                    Text(
+                        text = statusText.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (statusOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (testing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                    } else {
-                        Text(stringResource(R.string.ai_settings_test_and_save), maxLines = 1)
+                    if (savedCustomKey.isNotBlank()) {
+                        OutlinedButton(
+                            enabled = !testing,
+                            onClick = {
+                                AiKeyStore.clearCustomApiKey()
+                                inputKey = ""
+                                statusOk = true
+                                statusText = savedLabel
+                            },
+                            modifier = Modifier.weight(0.9f),
+                        ) {
+                            Text(stringResource(R.string.remove), maxLines = 1)
+                        }
+                    }
+                    Button(
+                        enabled = !testing && inputKey.isNotBlank(),
+                        onClick = {
+                            testing = true
+                            statusText = null
+                            val candidate = inputKey.trim()
+                            scope.launch {
+                                when (val result = GeminiAiClient.testConnection(candidate, chosenModel)) {
+                                    AiConnectionTestResult.Success -> {
+                                        AiKeyStore.setProviderKind(AiProviderKind.GEMINI)
+                                        AiKeyStore.setCustomApiKey(candidate)
+                                        AiKeyStore.setSelectedModel(chosenModel)
+                                        statusOk = true
+                                        statusText = testOkLabel
+                                    }
+                                    is AiConnectionTestResult.Failure -> {
+                                        statusOk = false
+                                        statusText = "$testFailedLabel (${result.reason})"
+                                    }
+                                }
+                                testing = false
+                            }
+                        },
+                        modifier = Modifier.weight(1.2f),
+                    ) {
+                        if (testing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Text(stringResource(R.string.ai_settings_test_and_save), maxLines = 1)
+                        }
+                    }
+                }
+            } else {
+                // OpenAI-Compatible / Local Ollama tab
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.ai_openai_presets_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OpenAiPreset.entries.forEach { preset ->
+                            val matches = OpenAiCompatibleAiClient.normalizeBaseUrl(inputBaseUrl)
+                                .equals(preset.baseUrl, ignoreCase = true)
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (matches) FontWeight.Bold else FontWeight.Medium,
+                                color = if (matches) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(
+                                        if (matches) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                    )
+                                    .border(
+                                        width = 0.75.dp,
+                                        color = if (matches) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        shape = RoundedCornerShape(100.dp),
+                                    )
+                                    .clickable {
+                                        inputBaseUrl = preset.baseUrl
+                                        inputOpenAiModel = preset.defaultModel
+                                        if (!preset.requiresApiKey) inputOpenAiKey = ""
+                                        statusText = null
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = inputBaseUrl,
+                    onValueChange = {
+                        inputBaseUrl = it
+                        statusText = null
+                    },
+                    label = { Text(stringResource(R.string.ai_openai_base_url_label)) },
+                    placeholder = { Text("http://192.168.1.10:11434/v1") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = inputOpenAiModel,
+                    onValueChange = {
+                        inputOpenAiModel = it
+                        statusText = null
+                    },
+                    label = { Text(stringResource(R.string.ai_openai_model_label)) },
+                    placeholder = { Text("llama3.2") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = inputOpenAiKey,
+                    onValueChange = {
+                        inputOpenAiKey = it
+                        statusText = null
+                    },
+                    label = { Text(stringResource(R.string.ai_openai_api_key_optional_label)) },
+                    placeholder = { Text("sk-... / gsk_...") },
+                    singleLine = true,
+                    visualTransformation = if (showOpenAiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showOpenAiKey = !showOpenAiKey }) {
+                            Icon(
+                                imageVector = if (showOpenAiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (!statusText.isNullOrBlank()) {
+                    Text(
+                        text = statusText.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = if (statusOk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (savedOpenAiUrl.isNotBlank() || savedOpenAiModel.isNotBlank()) {
+                        OutlinedButton(
+                            enabled = !testing,
+                            onClick = {
+                                AiKeyStore.clearOpenAiConfig()
+                                AiKeyStore.setProviderKind(AiProviderKind.GEMINI)
+                                inputBaseUrl = ""
+                                inputOpenAiModel = ""
+                                inputOpenAiKey = ""
+                                statusOk = true
+                                statusText = savedLabel
+                            },
+                            modifier = Modifier.weight(0.9f),
+                        ) {
+                            Text(stringResource(R.string.remove), maxLines = 1)
+                        }
+                    }
+                    Button(
+                        enabled = !testing && inputBaseUrl.isNotBlank() && inputOpenAiModel.isNotBlank(),
+                        onClick = {
+                            testing = true
+                            statusText = null
+                            val url = inputBaseUrl.trim()
+                            val model = inputOpenAiModel.trim()
+                            val key = inputOpenAiKey.trim()
+                            scope.launch {
+                                when (val result = OpenAiCompatibleAiClient.testConnection(url, key, model)) {
+                                    AiConnectionTestResult.Success -> {
+                                        AiKeyStore.saveOpenAiConfig(url, model, key)
+                                        statusOk = true
+                                        statusText = testOkLabel
+                                    }
+                                    is AiConnectionTestResult.Failure -> {
+                                        statusOk = false
+                                        statusText = "$testFailedLabel (${result.reason})"
+                                    }
+                                }
+                                testing = false
+                            }
+                        },
+                        modifier = Modifier.weight(1.2f),
+                    ) {
+                        if (testing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        } else {
+                            Text(stringResource(R.string.ai_settings_test_and_save), maxLines = 1)
+                        }
                     }
                 }
             }
@@ -336,4 +567,27 @@ fun AiSettingsSheet(
             Spacer(Modifier.height(4.dp))
         }
     }
+}
+
+@Composable
+private fun ProviderTabButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+    )
 }

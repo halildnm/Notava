@@ -61,20 +61,7 @@ object GeminiAiClient {
         languageTag: String,
     ): SongAiReport = withContext(Dispatchers.IO) {
         val outputLanguage = displayLanguageName(languageTag)
-        val systemInstruction = """
-            You are an expert music historian, critic, and analyst inside the BitChord music app.
-            Write the entire JSON report strictly in $outputLanguage using natural, engaging, accurate prose.
-            Ground your facts in the provided metadata, credits, MusicBrainz, and Wikipedia extracts.
-            Do NOT fabricate exact release dates, chart positions, awards, or producer names if unsure or absent from context.
-            Clearly explain:
-            1) Exact genre, subgenres, era, and mood tags.
-            2) A rich, thorough overview & story behind the song.
-            3) Why the song is SIGNIFICANT in the artist's discography, its genre, or music culture/history.
-            4) Musical arrangement, production style, instrumentation, and atmosphere.
-            5) Lyrical themes (if relevant/known or hinted by the excerpt; empty string if purely instrumental/unknown).
-            6) 3-5 similar vibe artists or tracks as concise strings.
-        """.trimIndent()
-
+        val systemInstruction = buildSongSystemInstruction(outputLanguage)
         val userPrompt = buildSongPrompt(facts, outputLanguage)
         val result = executeWithFailover(
             apiKey = apiKey,
@@ -100,20 +87,7 @@ object GeminiAiClient {
         languageTag: String,
     ): ArtistAiReport = withContext(Dispatchers.IO) {
         val outputLanguage = displayLanguageName(languageTag)
-        val systemInstruction = """
-            You are an expert music historian, critic, and biographer inside the BitChord music app.
-            Write the entire JSON report strictly in $outputLanguage using natural, engaging, accurate prose.
-            Ground your facts in the provided YouTube Music bio, discography, MusicBrainz, and Wikipedia extracts.
-            Do NOT fabricate exact dates, awards, or member names if unsure or absent from context.
-            Clearly explain:
-            1) Primary genre, subgenres, origin city/country, and active years.
-            2) A comprehensive overview and career arc.
-            3) Why this artist is SIGNIFICANT and influential in music history or their scene.
-            4) Signature musical style, vocal/instrumental traits, and recurring themes.
-            5) 3-5 key career milestones / standout releases.
-            6) 2-4 verified interesting facts or listening notes.
-        """.trimIndent()
-
+        val systemInstruction = buildArtistSystemInstruction(outputLanguage)
         val userPrompt = buildArtistPrompt(facts, outputLanguage)
         val result = executeWithFailover(
             apiKey = apiKey,
@@ -129,6 +103,99 @@ object GeminiAiClient {
             languageTag = languageTag,
             modelId = result.modelId,
         )
+    }
+
+    suspend fun generateAiDjBlueprint(
+        apiKey: String,
+        model: GeminiModel,
+        userPrompt: String,
+        contextBlock: String,
+        targetCount: Int,
+        languageTag: String,
+    ): AiDjBlueprint = withContext(Dispatchers.IO) {
+        val outputLanguage = displayLanguageName(languageTag)
+        val systemInstruction = buildAiDjSystemInstruction(outputLanguage, targetCount)
+        val prompt = buildAiDjUserPrompt(
+            userPrompt = userPrompt,
+            contextBlock = contextBlock,
+            targetCount = targetCount,
+            outputLanguage = outputLanguage,
+        )
+        val result = executeWithFailover(
+            apiKey = apiKey,
+            preferredModel = model,
+            systemInstruction = systemInstruction,
+            userPrompt = prompt,
+            schema = aiDjResponseSchema(),
+        )
+        parseAiDjBlueprintJson(
+            rawText = result.text,
+            fallbackTitle = userPrompt,
+            source = AiReportSource.GEMINI,
+            modelId = result.modelId,
+        )
+    }
+
+    internal fun buildSongSystemInstruction(outputLanguage: String): String = """
+        You are an expert music historian, critic, and analyst inside the Notava music app.
+        Write the entire JSON report strictly in $outputLanguage using natural, engaging, accurate prose.
+        Return ONLY a valid JSON object with keys: primaryGenre, subgenres, era, moodTags, overview, significance, musicalAnalysis, lyricalThemes, similarVibe.
+        Ground your facts in the provided metadata, credits, MusicBrainz, and Wikipedia extracts.
+        Do NOT fabricate exact release dates, chart positions, awards, or producer names if unsure or absent from context.
+        Clearly explain:
+        1) Exact genre, subgenres, era, and mood tags.
+        2) A rich, thorough overview & story behind the song.
+        3) Why the song is SIGNIFICANT in the artist's discography, its genre, or music culture/history.
+        4) Musical arrangement, production style, instrumentation, and atmosphere.
+        5) Lyrical themes (if relevant/known or hinted by the excerpt; empty string if purely instrumental/unknown).
+        6) 3-5 similar vibe artists or tracks as concise strings.
+    """.trimIndent()
+
+    internal fun buildArtistSystemInstruction(outputLanguage: String): String = """
+        You are an expert music historian, critic, and biographer inside the Notava music app.
+        Write the entire JSON report strictly in $outputLanguage using natural, engaging, accurate prose.
+        Return ONLY a valid JSON object with keys: primaryGenre, subgenres, origin, activeYears, overview, significance, musicalStyle, keyMilestones, funFacts.
+        Ground your facts in the provided YouTube Music bio, discography, MusicBrainz, and Wikipedia extracts.
+        Do NOT fabricate exact dates, awards, or member names if unsure or absent from context.
+        Clearly explain:
+        1) Primary genre, subgenres, origin city/country, and active years.
+        2) A comprehensive overview and career arc.
+        3) Why this artist is SIGNIFICANT and influential in music history or their scene.
+        4) Signature musical style, vocal/instrumental traits, and recurring themes.
+        5) 3-5 key career milestones / standout releases.
+        6) 2-4 verified interesting facts or listening notes.
+    """.trimIndent()
+
+    internal fun buildAiDjSystemInstruction(outputLanguage: String, targetCount: Int): String = """
+        You are Notava AI DJ, an acclaimed music curator and radio DJ inside the Notava open-source music app.
+        Respond strictly in $outputLanguage with ONLY a valid JSON object matching keys:
+        sessionTitle (short catchy playlist title, 2-6 words),
+        curatorNote (2-3 warm, insightful sentences explaining the sonic arc and mood),
+        moodTags (3-5 concise mood/genre tags),
+        recommendedFlow (one of: WARMUP_PEAK_COOLDOWN, RISING_TEMPO, HARMONIC_CAMELOT),
+        tracks (array of $targetCount real, well-known or authentic deep-cut songs, each object having: title, artist, reason (1 short vivid sentence why this song fits here), targetBpm (optional integer)).
+        Rules:
+        - Every track MUST be a real, existing song with accurate original title and primary artist name so it resolves cleanly on YouTube Music.
+        - Never invent fictional songs or artists.
+        - Respect muted artists strictly — NEVER include any artist listed under Muted Artists.
+        - Keep variety high: at most 2 songs by the same artist unless the user explicitly requested a single-artist mix.
+        - Order the tracks intentionally for smooth emotional and tempo flow.
+    """.trimIndent()
+
+    internal fun buildAiDjUserPrompt(
+        userPrompt: String,
+        contextBlock: String,
+        targetCount: Int,
+        outputLanguage: String,
+    ): String = buildString {
+        appendLine("Output language: $outputLanguage")
+        appendLine("Target track count: $targetCount")
+        appendLine("Listener request: ${userPrompt.trim()}")
+        if (contextBlock.isNotBlank()) {
+            appendLine()
+            appendLine("Listener & session context:")
+            appendLine(contextBlock.trim())
+        }
     }
 
     /**
@@ -300,6 +367,8 @@ object GeminiAiClient {
 
     internal fun stripCodeFences(raw: String): String {
         var text = raw.trim()
+        // Strip <think>...</think> reasoning blocks emitted by open-weight reasoning models (e.g. Qwen3/DeepSeek-R1).
+        text = text.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
         if (text.startsWith("```")) {
             text = text.substringAfter('\n', text)
             if (text.endsWith("```")) {
@@ -323,17 +392,19 @@ object GeminiAiClient {
         languageTag: String,
         modelId: String,
         nowMs: Long = System.currentTimeMillis(),
+        source: AiReportSource = AiReportSource.GEMINI,
+        sourceLabel: String = "Gemini",
     ): SongAiReport {
         val obj = runCatching {
             json.parseToJsonElement(stripCodeFences(rawText)).jsonObject
         }.getOrElse { err ->
-            throw GeminiApiException(null, "Malformed Gemini JSON for song report", err)
+            throw GeminiApiException(null, "Malformed AI JSON for song report", err)
         }
 
         val overview = obj.str("overview").orEmpty()
         val significance = obj.str("significance").orEmpty()
         if (overview.isBlank() && significance.isBlank()) {
-            throw GeminiApiException(null, "Incomplete Gemini song report")
+            throw GeminiApiException(null, "Incomplete AI song report")
         }
 
         val primaryGenre = obj.str("primaryGenre")
@@ -348,7 +419,7 @@ object GeminiAiClient {
             artist = facts.song.artist,
             languageTag = languageTag,
             generatedAtMs = nowMs,
-            source = AiReportSource.GEMINI,
+            source = source,
             modelId = modelId,
             primaryGenre = primaryGenre,
             subgenres = obj.strList("subgenres").ifEmpty { facts.artistGenres.drop(1) }.take(4),
@@ -359,7 +430,7 @@ object GeminiAiClient {
             musicalAnalysis = obj.str("musicalAnalysis").orEmpty(),
             lyricalThemes = obj.str("lyricalThemes"),
             similarVibe = obj.strList("similarVibe").take(6),
-            sources = (facts.sourceLabels() + listOf("Gemini")).distinct(),
+            sources = (facts.sourceLabels() + listOf(sourceLabel)).distinct(),
         )
     }
 
@@ -370,17 +441,19 @@ object GeminiAiClient {
         languageTag: String,
         modelId: String,
         nowMs: Long = System.currentTimeMillis(),
+        source: AiReportSource = AiReportSource.GEMINI,
+        sourceLabel: String = "Gemini",
     ): ArtistAiReport {
         val obj = runCatching {
             json.parseToJsonElement(stripCodeFences(rawText)).jsonObject
         }.getOrElse { err ->
-            throw GeminiApiException(null, "Malformed Gemini JSON for artist report", err)
+            throw GeminiApiException(null, "Malformed AI JSON for artist report", err)
         }
 
         val overview = obj.str("overview").orEmpty()
         val significance = obj.str("significance").orEmpty()
         if (overview.isBlank() && significance.isBlank()) {
-            throw GeminiApiException(null, "Incomplete Gemini artist report")
+            throw GeminiApiException(null, "Incomplete AI artist report")
         }
 
         val primaryGenre = obj.str("primaryGenre")
@@ -394,7 +467,7 @@ object GeminiAiClient {
             artistName = facts.context.name,
             languageTag = languageTag,
             generatedAtMs = nowMs,
-            source = AiReportSource.GEMINI,
+            source = source,
             modelId = modelId,
             primaryGenre = primaryGenre,
             subgenres = obj.strList("subgenres")
@@ -407,11 +480,61 @@ object GeminiAiClient {
             musicalStyle = obj.str("musicalStyle").orEmpty(),
             keyMilestones = obj.strList("keyMilestones").take(6),
             funFacts = obj.strList("funFacts").take(5),
-            sources = (facts.sourceLabels() + listOf("Gemini")).distinct(),
+            sources = (facts.sourceLabels() + listOf(sourceLabel)).distinct(),
         )
     }
 
-    private fun buildSongPrompt(facts: SongGroundingFacts, languageName: String): String = buildString {
+    internal fun parseAiDjBlueprintJson(
+        rawText: String,
+        fallbackTitle: String,
+        source: AiReportSource,
+        modelId: String?,
+    ): AiDjBlueprint {
+        val obj = runCatching {
+            json.parseToJsonElement(stripCodeFences(rawText)).jsonObject
+        }.getOrElse { err ->
+            throw GeminiApiException(null, "Malformed AI JSON for AI DJ blueprint", err)
+        }
+
+        val trackArray = obj["tracks"] as? JsonArray
+            ?: throw GeminiApiException(null, "AI DJ response missing tracks array")
+
+        val ideas = trackArray.mapNotNull { elem ->
+            val tObj = elem as? JsonObject ?: return@mapNotNull null
+            val title = tObj.str("title") ?: return@mapNotNull null
+            val artist = tObj.str("artist") ?: return@mapNotNull null
+            val reason = tObj.str("reason").orEmpty()
+            val bpm = (tObj["targetBpm"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                ?.takeIf { it in 40..240 }
+            AiDjTrackIdea(
+                title = title,
+                artist = artist,
+                reason = reason,
+                targetBpm = bpm,
+            )
+        }.distinctBy { "${it.title.lowercase(Locale.ROOT)}|${it.artist.lowercase(Locale.ROOT)}" }
+
+        if (ideas.isEmpty()) {
+            throw GeminiApiException(null, "AI DJ response returned zero tracks")
+        }
+
+        val recommendedFlow = obj.str("recommendedFlow")
+            ?.uppercase(Locale.ROOT)
+            ?.takeIf { it in setOf("WARMUP_PEAK_COOLDOWN", "RISING_TEMPO", "HARMONIC_CAMELOT") }
+            ?: "WARMUP_PEAK_COOLDOWN"
+
+        return AiDjBlueprint(
+            sessionTitle = obj.str("sessionTitle") ?: fallbackTitle.trim().take(48).ifBlank { "Notava AI DJ" },
+            curatorNote = obj.str("curatorNote").orEmpty(),
+            moodTags = obj.strList("moodTags").take(5),
+            recommendedFlow = recommendedFlow,
+            tracks = ideas.take(30),
+            source = source,
+            modelId = modelId,
+        )
+    }
+
+    internal fun buildSongPrompt(facts: SongGroundingFacts, languageName: String): String = buildString {
         appendLine("Output language: $languageName")
         appendLine("Song title: ${facts.song.title}")
         appendLine("Artist: ${facts.song.artist}")
@@ -442,7 +565,7 @@ object GeminiAiClient {
         }
     }
 
-    private fun buildArtistPrompt(facts: ArtistGroundingFacts, languageName: String): String = buildString {
+    internal fun buildArtistPrompt(facts: ArtistGroundingFacts, languageName: String): String = buildString {
         val ctx = facts.context
         appendLine("Output language: $languageName")
         appendLine("Artist name: ${ctx.name}")
@@ -551,6 +674,44 @@ object GeminiAiClient {
         }
     }
 
+    private fun aiDjResponseSchema(): JsonObject = buildJsonObject {
+        put("type", "OBJECT")
+        putJsonObject("properties") {
+            put("sessionTitle", stringSchema("Short catchy playlist title, 2-6 words"))
+            put("curatorNote", stringSchema("2-3 sentences explaining the mood, sonic arc, and choices"))
+            put("moodTags", stringArraySchema("3-5 concise mood or genre tags"))
+            put("recommendedFlow", stringSchema("One of WARMUP_PEAK_COOLDOWN, RISING_TEMPO, HARMONIC_CAMELOT"))
+            putJsonObject("tracks") {
+                put("type", "ARRAY")
+                put("description", "Curated list of real, playable songs in intentional listening order")
+                putJsonObject("items") {
+                    put("type", "OBJECT")
+                    putJsonObject("properties") {
+                        put("title", stringSchema("Exact original song title"))
+                        put("artist", stringSchema("Primary artist name"))
+                        put("reason", stringSchema("One vivid short sentence why this song fits"))
+                        putJsonObject("targetBpm") {
+                            put("type", "INTEGER")
+                            put("description", "Optional estimated BPM")
+                        }
+                    }
+                    putJsonArray("required") {
+                        add(JsonPrimitive("title"))
+                        add(JsonPrimitive("artist"))
+                        add(JsonPrimitive("reason"))
+                    }
+                }
+            }
+        }
+        putJsonArray("required") {
+            add(JsonPrimitive("sessionTitle"))
+            add(JsonPrimitive("curatorNote"))
+            add(JsonPrimitive("moodTags"))
+            add(JsonPrimitive("recommendedFlow"))
+            add(JsonPrimitive("tracks"))
+        }
+    }
+
     private fun stringSchema(description: String): JsonObject = buildJsonObject {
         put("type", "STRING")
         put("description", description)
@@ -570,7 +731,7 @@ object GeminiAiClient {
             (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank)
         }?.distinct().orEmpty()
 
-    private fun displayLanguageName(languageTag: String): String {
+    internal fun displayLanguageName(languageTag: String): String {
         val locale = Locale.forLanguageTag(languageTag.ifBlank { "en" })
         return locale.getDisplayName(Locale.ENGLISH).ifBlank { "English" }
     }

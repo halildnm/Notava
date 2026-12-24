@@ -80,30 +80,52 @@ object AiMusicReportRepository {
         val deferred = scope.async {
             onStage(AiLoadingStage.GROUNDING)
             val facts = MusicKnowledgeGrounding.collectForSong(song, lyrics, languageTag)
-            val apiKey = AiKeyStore.effectiveApiKey()
-            val model = AiKeyStore.selectedModel.value
+            val provider = AiKeyStore.providerKind.value
 
-            if (apiKey.isNotBlank()) {
-                onStage(AiLoadingStage.SYNTHESIZING)
-                val geminiOutcome = runCatching {
-                    GeminiAiClient.generateSongReport(
-                        apiKey = apiKey,
-                        model = model,
-                        cacheKey = cacheKey,
-                        facts = facts,
-                        languageTag = languageTag,
-                    )
+            val aiOutcome: Result<SongAiReport>? = when (provider) {
+                AiProviderKind.GEMINI -> {
+                    val apiKey = AiKeyStore.effectiveApiKey()
+                    if (apiKey.isNotBlank()) {
+                        onStage(AiLoadingStage.SYNTHESIZING)
+                        runCatching {
+                            GeminiAiClient.generateSongReport(
+                                apiKey = apiKey,
+                                model = AiKeyStore.selectedModel.value,
+                                cacheKey = cacheKey,
+                                facts = facts,
+                                languageTag = languageTag,
+                            )
+                        }
+                    } else null
                 }
-                return@async geminiOutcome.fold(
+                AiProviderKind.OPENAI_COMPATIBLE -> {
+                    if (AiKeyStore.isOpenAiConfigured()) {
+                        onStage(AiLoadingStage.SYNTHESIZING)
+                        runCatching {
+                            OpenAiCompatibleAiClient.generateSongReport(
+                                baseUrl = AiKeyStore.openAiBaseUrl.value,
+                                apiKey = AiKeyStore.openAiApiKey.value,
+                                model = AiKeyStore.openAiModel.value,
+                                cacheKey = cacheKey,
+                                facts = facts,
+                                languageTag = languageTag,
+                            )
+                        }
+                    } else null
+                }
+            }
+
+            if (aiOutcome != null) {
+                return@async aiOutcome.fold(
                     onSuccess = { report ->
                         AiReportCache.putSong(report)
                         GenerationOutcome(report = report)
                     },
                     onFailure = { err ->
-                        Log.w(TAG, "Gemini song report failed for ${song.title}, using fallback", err)
+                        Log.w(TAG, "AI song report ($provider) failed for ${song.title}, using fallback", err)
                         val fallback = FallbackReportBuilder.buildSongReport(cacheKey, facts, languageTag)
                         AiReportCache.putSong(fallback)
-                        val warning = formatWarning(err, languageTag)
+                        val warning = formatWarning(err, languageTag, provider)
                         GenerationOutcome(report = fallback, warningMessage = warning)
                     },
                 )
@@ -143,30 +165,52 @@ object AiMusicReportRepository {
         val deferred = scope.async {
             onStage(AiLoadingStage.GROUNDING)
             val facts = MusicKnowledgeGrounding.collectForArtist(context, languageTag)
-            val apiKey = AiKeyStore.effectiveApiKey()
-            val model = AiKeyStore.selectedModel.value
+            val provider = AiKeyStore.providerKind.value
 
-            if (apiKey.isNotBlank()) {
-                onStage(AiLoadingStage.SYNTHESIZING)
-                val geminiOutcome = runCatching {
-                    GeminiAiClient.generateArtistReport(
-                        apiKey = apiKey,
-                        model = model,
-                        cacheKey = cacheKey,
-                        facts = facts,
-                        languageTag = languageTag,
-                    )
+            val aiOutcome: Result<ArtistAiReport>? = when (provider) {
+                AiProviderKind.GEMINI -> {
+                    val apiKey = AiKeyStore.effectiveApiKey()
+                    if (apiKey.isNotBlank()) {
+                        onStage(AiLoadingStage.SYNTHESIZING)
+                        runCatching {
+                            GeminiAiClient.generateArtistReport(
+                                apiKey = apiKey,
+                                model = AiKeyStore.selectedModel.value,
+                                cacheKey = cacheKey,
+                                facts = facts,
+                                languageTag = languageTag,
+                            )
+                        }
+                    } else null
                 }
-                return@async geminiOutcome.fold(
+                AiProviderKind.OPENAI_COMPATIBLE -> {
+                    if (AiKeyStore.isOpenAiConfigured()) {
+                        onStage(AiLoadingStage.SYNTHESIZING)
+                        runCatching {
+                            OpenAiCompatibleAiClient.generateArtistReport(
+                                baseUrl = AiKeyStore.openAiBaseUrl.value,
+                                apiKey = AiKeyStore.openAiApiKey.value,
+                                model = AiKeyStore.openAiModel.value,
+                                cacheKey = cacheKey,
+                                facts = facts,
+                                languageTag = languageTag,
+                            )
+                        }
+                    } else null
+                }
+            }
+
+            if (aiOutcome != null) {
+                return@async aiOutcome.fold(
                     onSuccess = { report ->
                         AiReportCache.putArtist(report)
                         GenerationOutcome(report = report)
                     },
                     onFailure = { err ->
-                        Log.w(TAG, "Gemini artist report failed for ${context.name}, using fallback", err)
+                        Log.w(TAG, "AI artist report ($provider) failed for ${context.name}, using fallback", err)
                         val fallback = FallbackReportBuilder.buildArtistReport(cacheKey, facts, languageTag)
                         AiReportCache.putArtist(fallback)
-                        val warning = formatWarning(err, languageTag)
+                        val warning = formatWarning(err, languageTag, provider)
                         GenerationOutcome(report = fallback, warningMessage = warning)
                     },
                 )
@@ -185,8 +229,13 @@ object AiMusicReportRepository {
         }
     }
 
-    internal fun formatWarning(error: Throwable, languageTag: String): String {
+    internal fun formatWarning(
+        error: Throwable,
+        languageTag: String,
+        provider: AiProviderKind = AiProviderKind.GEMINI,
+    ): String {
         val tr = languageTag.trim().lowercase(Locale.ROOT).startsWith("tr")
+        val providerLabel = if (provider == AiProviderKind.GEMINI) "Gemini" else "AI"
         val apiError = error as? GeminiApiException
         val code = apiError?.httpCode
         val rawDetail = apiError?.message.orEmpty()
@@ -195,29 +244,29 @@ object AiMusicReportRepository {
 
         return when {
             isKeyError -> if (tr) {
-                "Gemini API anahtarı geçersiz veya yetkisiz (HTTP $code). Açık kaynak özeti gösteriliyor."
+                "$providerLabel API anahtarı geçersiz veya yetkisiz (HTTP $code). Açık kaynak özeti gösteriliyor."
             } else {
-                "Gemini API key appears invalid or unauthorized (HTTP $code). Showing open-source summary."
+                "$providerLabel API key appears invalid or unauthorized (HTTP $code). Showing open-source summary."
             }
             code == 404 -> if (tr) {
-                "Seçili Gemini modeli bu hesapta kullanılamıyor (HTTP 404). Ayarlar'dan başka bir model seçebilirsin; açık kaynak özeti gösteriliyor."
+                "Seçili $providerLabel modeli kullanılamıyor (HTTP 404). Ayarlar'dan başka bir model seçebilirsin; açık kaynak özeti gösteriliyor."
             } else {
-                "Selected Gemini model is unavailable for this account (HTTP 404). Try another model in Settings; showing open-source summary."
+                "Selected $providerLabel model is unavailable (HTTP 404). Try another model in Settings; showing open-source summary."
             }
             code == 429 -> if (tr) {
-                "Gemini kotası geçici olarak doldu (HTTP 429). Açık kaynak özeti gösteriliyor."
+                "$providerLabel kotası geçici olarak doldu (HTTP 429). Açık kaynak özeti gösteriliyor."
             } else {
-                "Gemini quota limit reached temporarily (HTTP 429). Showing open-source summary."
+                "$providerLabel quota limit reached temporarily (HTTP 429). Showing open-source summary."
             }
             code in setOf(500, 502, 503, 504) -> if (tr) {
-                "Gemini sunucusu geçici olarak meşgul (HTTP $code). Biraz sonra tekrar dene; açık kaynak özeti gösteriliyor."
+                "$providerLabel sunucusu geçici olarak meşgul (HTTP $code). Biraz sonra tekrar dene; açık kaynak özeti gösteriliyor."
             } else {
-                "Gemini servers are temporarily busy (HTTP $code). Try again shortly; showing open-source summary."
+                "$providerLabel server is temporarily busy (HTTP $code). Try again shortly; showing open-source summary."
             }
             error is java.net.SocketTimeoutException || error is java.io.InterruptedIOException -> if (tr) {
-                "Gemini yanıtı zaman aşımına uğradı. Açık kaynak özeti gösteriliyor."
+                "$providerLabel yanıtı zaman aşımına uğradı. Açık kaynak özeti gösteriliyor."
             } else {
-                "Gemini request timed out. Showing open-source summary."
+                "$providerLabel request timed out. Showing open-source summary."
             }
             else -> {
                 val safeTag = when {
@@ -226,9 +275,9 @@ object AiMusicReportRepository {
                     else -> error.javaClass.simpleName
                 }
                 if (tr) {
-                    "Gemini yanıt veremedi ($safeTag); açık kaynak özeti gösteriliyor."
+                    "$providerLabel yanıt veremedi ($safeTag); açık kaynak özeti gösteriliyor."
                 } else {
-                    "Gemini was unavailable ($safeTag); showing open-source summary."
+                    "$providerLabel was unavailable ($safeTag); showing open-source summary."
                 }
             }
         }

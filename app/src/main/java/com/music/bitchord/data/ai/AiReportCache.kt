@@ -51,9 +51,9 @@ class AiReportCacheEngine(
     fun putSong(report: SongAiReport) {
         synchronized(lock) {
             val existing = songs[report.cacheKey]
-            // Never downgrade a cached Gemini report to a fallback report automatically.
+            // Never downgrade a cached AI-enriched report to a fallback report automatically.
             if (existing != null &&
-                existing.source == AiReportSource.GEMINI &&
+                existing.source != AiReportSource.FALLBACK &&
                 report.source == AiReportSource.FALLBACK
             ) {
                 return@synchronized
@@ -69,7 +69,7 @@ class AiReportCacheEngine(
         synchronized(lock) {
             val existing = artists[report.cacheKey]
             if (existing != null &&
-                existing.source == AiReportSource.GEMINI &&
+                existing.source != AiReportSource.FALLBACK &&
                 report.source == AiReportSource.FALLBACK
             ) {
                 return@synchronized
