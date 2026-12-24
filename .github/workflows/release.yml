@@ -181,14 +181,19 @@ jobs:
           cp "$FULL_UNIV"  "release-apks/Notava-${TAG}.apk"
 
           # Verify APK signatures (v2/v3) on every published APK
-          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          echo "Using apksigner: ${APKSIGNER:-<not found>}"
           CERT_SHA256=""
           for apk in release-apks/*.apk; do
             echo "Verifying signature: $apk"
-            CERT_OUT=$("$APKSIGNER" verify --print-certs "$apk")
-            echo "$CERT_OUT" | grep -E "Signer #1 certificate (DN|SHA-256)"
+            if ! CERT_OUT=$("$APKSIGNER" verify --verbose --min-sdk-version 26 --print-certs "$apk" 2>&1); then
+              echo "::error::apksigner verification failed for $apk"
+              echo "$CERT_OUT"
+              exit 1
+            fi
+            echo "$CERT_OUT" | grep -iE "Verifies|Verified using v2|certificate (DN|SHA-256)" || echo "$CERT_OUT"
             if [ -z "$CERT_SHA256" ]; then
-              CERT_SHA256=$(echo "$CERT_OUT" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
+              CERT_SHA256=$(echo "$CERT_OUT" | awk 'tolower($0) ~ /certificate sha-256 digest:/ {print $NF; exit}' || true)
             fi
           done
 
