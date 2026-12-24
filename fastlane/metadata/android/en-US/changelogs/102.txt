@@ -1,0 +1,4 @@
+Notava v1.0.2 — Home Header Alignment Fix:
+• Tight-cropped the Notava A1 logo vector (384×524) to remove dead side padding so it aligns flush with the left gutter, chips, and section titles.
+• Vertically aligned the Home logo and REPLAY'26 pill on the exact centerline of the top-right profile avatar.
+• Updated logo aspect ratios across Mixes, Top Picks, Onboarding, Replay, TV, and Wear OS.

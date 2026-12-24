@@ -566,7 +566,7 @@ private fun TvTopBar(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .height(26.dp)
-                .aspectRatio(1f),
+                .aspectRatio(384f / 524f),
         )
         TvAvatarButton(
             imageUrl = if (signedIn) avatarUrl else null,
@@ -668,7 +668,9 @@ fun TvAppMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp =
             painter = painterResource(R.drawable.ic_logo),
             contentDescription = "Notava",
             tint = Color.Unspecified,
-            modifier = Modifier.size(size * 0.64f),
+            modifier = Modifier
+                .height(size * 0.60f)
+                .aspectRatio(384f / 524f),
         )
     }
 }

@@ -1,0 +1,4 @@
+Notava v1.0.2 — Ana Ekran Hizalama Düzeltmesi:
+• Notava A1 logosu (384×524) yanlardaki boşluklardan arındırıldı; sol kenar çizgisi, çipler ve başlıklarla tam hizalandı.
+• Ana ekran logosu ve REPLAY'26 rozeti sağ üstteki profil simgesiyle aynı dikey hizaya taşındı.
+• Karışımlar, Top Picks, Onboarding, Replay, TV ve Wear OS'te logo oranları güncellendi.

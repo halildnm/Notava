@@ -367,7 +367,7 @@ private fun TopPickCard(
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 12.dp)
                     .height(18.dp)
-                    .aspectRatio(1f),
+                    .aspectRatio(384f / 524f),
             )
         }
         CardCaption(text, eyebrowColor, Modifier.align(Alignment.BottomStart))
@@ -1639,7 +1639,7 @@ private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, 
                     .align(Alignment.TopEnd)
                     .padding(top = 8.dp, end = 8.dp)
                     .height(14.dp)
-                    .aspectRatio(1f),
+                    .aspectRatio(384f / 524f),
             )
         }
         Spacer(Modifier.height(10.dp))

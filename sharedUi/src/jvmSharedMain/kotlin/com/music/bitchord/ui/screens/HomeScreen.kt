@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -108,8 +109,8 @@ import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
 
-/** How far the Listen now heading and feed sit above the shared top inset. */
-private val HOME_TITLE_LIFT = 28.dp
+/** How far the Listen now heading and feed sit above the shared top inset (TopBarContentHeight + TopBarContentGap). */
+private val HOME_TITLE_LIFT = 64.dp
 
 private const val RECENTS_TITLE = "Recents"
 private const val RECENT_TRACKS_PER_COLUMN = 4
@@ -678,42 +679,37 @@ private fun HomeTitle(
 ) {
     val style = MaterialTheme.typography.displayLarge
     val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
-    Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
-        // The wordmark, and the year story's button right after it when there
-        // is a year to tell. Sized off the wordmark so the two keep their
-        // proportion under the system font scale.
-        Row(
-            modifier = Modifier.padding(bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val isLightBackground = MaterialTheme.colorScheme.background.luminance() > 0.5f
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = if (isLightBackground) MaterialTheme.colorScheme.onBackground else Color.Unspecified,
-                modifier = Modifier
-                    .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT),
-            )
-            if (replayYear != null) {
-                Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
-            }
+    // Matches FrostedTopBar's 52.dp row so the mark and Replay pill sit on the
+    // same horizontal centerline as the top-right profile avatar, with 12.dp
+    // (TopBarContentGap) breathing room above the chips/feed below.
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 12.dp)
+            .heightIn(min = 52.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val isLightBackground = MaterialTheme.colorScheme.background.luminance() > 0.5f
+        Icon(
+            painter = painterResource(Res.drawable.ic_logo),
+            contentDescription = null,
+            tint = if (isLightBackground) MaterialTheme.colorScheme.onBackground else Color.Unspecified,
+            modifier = Modifier
+                .height(logoHeight)
+                .aspectRatio(LOGO_ASPECT),
+        )
+        if (replayYear != null) {
+            Spacer(Modifier.width(12.dp))
+            ReplayYearButton(replayYear, height = (logoHeight * 0.72f).coerceAtLeast(24.dp))
         }
-        // "Listen now" is hidden for now; the wordmark above stays.
-        // Text(
-        //     text = title,
-        //     style = style,
-        //     color = MaterialTheme.colorScheme.onBackground,
-        // )
     }
 }
 
 /** The wordmark's height against the heading's font size. */
-private const val LOGO_TO_FONT = 1.05f
+private const val LOGO_TO_FONT = 0.96f
 
-/** ic_logo's viewport, 560 x 560 (1:1). */
-private const val LOGO_ASPECT = 1f
+/** Tight-cropped ic_logo viewport, 384 x 524. */
+private const val LOGO_ASPECT = 384f / 524f
 
 /** Home's section headings, big and bold as on Apple Music's Home. */
 @Composable

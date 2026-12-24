@@ -115,5 +115,5 @@ fun AmbientPlayer(np: NowPlaying, ambient: Ambient) {
     }
 }
 
-/** ic_logo's viewport, 560 x 560 (1:1) — as the phone's Home draws it. */
-private const val LOGO_ASPECT = 1f
+/** Tight-cropped ic_logo viewport, 384 x 524 — as the phone's Home draws it. */
+private const val LOGO_ASPECT = 384f / 524f
