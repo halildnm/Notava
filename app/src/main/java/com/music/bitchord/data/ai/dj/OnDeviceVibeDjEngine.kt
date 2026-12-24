@@ -205,11 +205,11 @@ object OnDeviceVibeDjEngine {
                 val affinity = snapshot.artistAffinities[artistKey]?.score ?: 0.0
                 if (affinity > 0.0) score += (affinity * 0.25).coerceAtMost(3.5)
 
-                // Penalize obvious karaoke / slowed uploads unless asked
+                // Strongly penalize obvious karaoke / slowed / nightcore uploads unless asked
                 if (!allowVariants) {
                     val lower = "${song.title} ${song.artist}".lowercase(Locale.ROOT)
                     if (listOf("karaoke", "slowed", "nightcore", "sped up", "8d audio").any { lower.contains(it) }) {
-                        score -= 6.0
+                        score -= 25.0
                     }
                 }
 

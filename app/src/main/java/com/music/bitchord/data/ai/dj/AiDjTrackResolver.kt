@@ -230,12 +230,13 @@ object AiDjTrackResolver {
         if (!song.isVideo) score += 1.2 else score -= 1.0
 
         // Penalize karaoke / slowed / cover / nightcore uploads unless the user asked for them.
+        // Check against raw lowercased title/artist BEFORE parenthetical stripping!
         if (!allowVariants) {
-            val combined = "$candTitleNorm $candArtistNorm"
-            val ideaCombined = "$ideaTitleNorm $ideaArtistNorm"
+            val rawCombined = "${song.title} ${song.artist}".lowercase(Locale.ROOT)
+            val rawIdea = "$ideaTitleNorm $ideaArtistNorm"
             for (token in UNWANTED_VARIANT_TOKENS) {
-                if (combined.contains(token) && !ideaCombined.contains(token)) {
-                    score -= 4.0
+                if (rawCombined.contains(token) && !rawIdea.contains(token)) {
+                    score -= 12.0
                 }
             }
         }
