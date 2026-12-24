@@ -1998,7 +1998,7 @@
     <string name="ai_dj_stage_resolving">Recherche des pistes studio…</string>
     <string name="ai_dj_stage_ordering">Fluidification des transitions DJ…</string>
     <string name="ai_dj_curator_note">Note du DJ</string>
-    <string name="ai_dj_tune_vibe">Ajuster l'ambiance</string>
+    <string name="ai_dj_tune_vibe">Ajuster l\'ambiance</string>
     <string name="ai_dj_refine_energetic">Plus énergique</string>
     <string name="ai_dj_refine_chill">Plus calme</string>
     <string name="ai_dj_refine_discovery">Plus de découvertes</string>

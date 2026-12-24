@@ -1937,7 +1937,7 @@
     <string name="ai_dj_preset_rainy_evening_prompt">Yağmurlu akşamda evde dinlenecek melankolik akustik ve sıcak indie şarkılar, yavaş ve dingin, 14 şarkı</string>
     <string name="ai_dj_preset_workout">Antrenman 130+ BPM</string>
     <string name="ai_dj_preset_workout_prompt">Yüksek enerjili koşu ve antrenman akışı, 130+ BPM giderek hızlanan hip-hop ve elektronik, 16 şarkı</string>
-    <string name="ai_dj_toggle_dna">Müzik DNA'm</string>
+    <string name="ai_dj_toggle_dna">Müzik DNA\'m</string>
     <string name="ai_dj_flow_auto">Akış: Otomatik</string>
     <string name="ai_dj_flow_arc">Akış: DJ Eğrisi</string>
     <string name="ai_dj_flow_rising">Akış: Artan Tempo</string>
