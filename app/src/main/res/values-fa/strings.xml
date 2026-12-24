@@ -350,6 +350,7 @@
     <string name="show_listen_together_button_subtitle">وقتی خاموش باشد، پخش‌کننده فقط دکمهٔ خروجی صدا را بین متن آهنگ و صف نشان می‌دهد</string>
     <string name="app_icon">آیکون برنامه</string>
     <string name="app_icon_default">پیش‌فرض</string>
+    <string name="app_icon_light">روشن</string>
     <string name="theme">تم</string>
     <string name="font">فونت</string>
     <string name="font_default">پیش‌فرض</string>

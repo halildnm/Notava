@@ -332,6 +332,7 @@
     <string name="show_nerd_stats_subtitle">플레이어에 코덱, 비트레이트, 샘플률 표시</string>
     <string name="app_icon">앱 아이콘</string>
     <string name="app_icon_default">기본값</string>
+    <string name="app_icon_light">라이트</string>
     <string name="theme">테마</string>
     <string name="reduce_animation">애니메이션 줄이기</string>
     <string name="reduce_animation_subtitle">메인 플레이어의 그라데이션 움직임을 멈춥니다</string>

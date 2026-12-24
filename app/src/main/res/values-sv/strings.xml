@@ -321,6 +321,7 @@
     <string name="show_listen_together_button_subtitle">Av visar spelaren bara ljudutgångsknappen mellan text och kön</string>
     <string name="app_icon">Appikon</string>
     <string name="app_icon_default">Standard</string>
+    <string name="app_icon_light">Ljus</string>
     <string name="app_icon_monochrome" translatable="false">Monochrome</string>
     <string name="theme">Tema</string>
     <string name="font">Typsnitt</string>

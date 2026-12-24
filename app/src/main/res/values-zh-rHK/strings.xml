@@ -1367,6 +1367,7 @@
     <string name="spotify_use_spdc_token">使用 sp_dc 權杖</string>
     <string name="app_icon">應用程式圖示</string>
     <string name="app_icon_default">預設</string>
+    <string name="app_icon_light">淺色</string>
     <string name="progressive_blur">漸進模糊</string>
     <string name="glass_performance">提升玻璃效能</string>
     <string name="artist_signatures">演出者簽名</string>
