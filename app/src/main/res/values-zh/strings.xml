@@ -1975,4 +1975,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">最近的 AI DJ 歌单流</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">故事与意义</string>
+    <string name="ai_section_lyrical_meaning">歌词含义</string>
+    <string name="ai_section_artist_story">故事与特点</string>
+    <string name="ai_section_artist_difference">与其他艺人的不同</string>
+    <string name="ai_section_artist_start_points">入坑起点 · 里程碑</string>
+    <string name="ai_action_connect_ai">连接 AI</string>
 </resources>

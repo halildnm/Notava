@@ -1848,4 +1848,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">Senaste AI DJ-flöden</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">Historia och betydelse</string>
+    <string name="ai_section_lyrical_meaning">Textens innebörd</string>
+    <string name="ai_section_artist_story">Historien och vad det handlar om</string>
+    <string name="ai_section_artist_difference">Vad som gör dem unika</string>
+    <string name="ai_section_artist_start_points">Börja här · Milstolpar</string>
+    <string name="ai_action_connect_ai">Anslut AI</string>
 </resources>

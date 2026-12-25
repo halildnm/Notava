@@ -19,7 +19,7 @@ import java.util.Locale
 
 @Serializable
 data class AiReportCacheSnapshot(
-    val version: Int = 1,
+    val version: Int = AiReportCacheEngine.SCHEMA_VERSION,
     val songs: Map<String, SongAiReport> = emptyMap(),
     val artists: Map<String, ArtistAiReport> = emptyMap(),
 )
@@ -37,13 +37,15 @@ class AiReportCacheEngine(
     private val artists = LinkedHashMap<String, ArtistAiReport>(16, 0.75f, true)
 
     init {
-        initial.songs.entries
-            .sortedBy { it.value.generatedAtMs }
-            .forEach { (k, v) -> songs[k] = v }
-        initial.artists.entries
-            .sortedBy { it.value.generatedAtMs }
-            .forEach { (k, v) -> artists[k] = v }
-        evictIfNeeded()
+        if (initial.version >= SCHEMA_VERSION) {
+            initial.songs.entries
+                .sortedBy { it.value.generatedAtMs }
+                .forEach { (k, v) -> songs[k] = v }
+            initial.artists.entries
+                .sortedBy { it.value.generatedAtMs }
+                .forEach { (k, v) -> artists[k] = v }
+            evictIfNeeded()
+        }
     }
 
     fun getSong(key: String): SongAiReport? = synchronized(lock) { songs[key] }
@@ -89,6 +91,7 @@ class AiReportCacheEngine(
     fun restore(snapshot: AiReportCacheSnapshot) = synchronized(lock) {
         songs.clear()
         artists.clear()
+        if (snapshot.version < SCHEMA_VERSION) return@synchronized
         snapshot.songs.entries
             .sortedBy { it.value.generatedAtMs }
             .forEach { (k, v) -> songs[k] = v }
@@ -100,6 +103,7 @@ class AiReportCacheEngine(
 
     fun snapshot(): AiReportCacheSnapshot = synchronized(lock) {
         AiReportCacheSnapshot(
+            version = SCHEMA_VERSION,
             songs = LinkedHashMap(songs),
             artists = LinkedHashMap(artists),
         )
@@ -122,6 +126,7 @@ class AiReportCacheEngine(
     }
 
     companion object {
+        const val SCHEMA_VERSION = 2
         const val DEFAULT_MAX_ENTRIES = 400
 
         fun songKey(song: Song, languageTag: String): String {
@@ -156,7 +161,8 @@ class AiReportCacheEngine(
 /** Disk-persisted singleton wrapper around [AiReportCacheEngine]. */
 object AiReportCache {
     private const val TAG = "BitChordAiCache"
-    private const val FILE_NAME = "ai_music_reports_v1.json"
+    private const val FILE_NAME = "ai_music_reports_v2.json"
+    private const val LEGACY_FILE_NAME = "ai_music_reports_v1.json"
     private const val SAVE_DEBOUNCE_MS = 1_200L
 
     private val json = Json {
@@ -177,9 +183,12 @@ object AiReportCache {
 
     fun init(context: Context) {
         if (file != null) return
-        val target = File(context.applicationContext.filesDir, FILE_NAME)
+        val filesDir = context.applicationContext.filesDir
+        val target = File(filesDir, FILE_NAME)
+        val legacy = File(filesDir, LEGACY_FILE_NAME)
         file = target
         scope.launch {
+            runCatching { if (legacy.exists()) legacy.delete() }
             if (!target.exists()) return@launch
             runCatching {
                 json.decodeFromString(AiReportCacheSnapshot.serializer(), target.readText())

@@ -2056,4 +2056,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">Ostatnie mixy AI DJ</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">Historia i znaczenie</string>
+    <string name="ai_section_lyrical_meaning">Znaczenie tekstu</string>
+    <string name="ai_section_artist_story">Historia i styl artysty</string>
+    <string name="ai_section_artist_difference">Co go wyróżnia</string>
+    <string name="ai_section_artist_start_points">Od czego zacząć · Kamienie milowe</string>
+    <string name="ai_action_connect_ai">Połącz AI</string>
 </resources>

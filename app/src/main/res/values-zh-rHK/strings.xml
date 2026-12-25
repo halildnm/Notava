@@ -1946,4 +1946,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">Recent AI DJ flows</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">故事與意義</string>
+    <string name="ai_section_lyrical_meaning">歌詞含義</string>
+    <string name="ai_section_artist_story">故事與特色</string>
+    <string name="ai_section_artist_difference">與其他藝人的不同</string>
+    <string name="ai_section_artist_start_points">入坑起點 · 里程碑</string>
+    <string name="ai_action_connect_ai">連接 AI</string>
 </resources>

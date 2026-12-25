@@ -1,0 +1,6 @@
+Şarkı ve sanatçı yapay zekâ raporları sade ve odaklı bir tasarımla yenilendi:
+- Her raporda en fazla 2 temiz kart ve en fazla 3 üst etiket
+- Şarkı özeti: Hikâyesi ve Önemi, varsa Sözlerin Anlamı ve tek satırlık AI DJ başlatma
+- Sanatçı raporu: iç içe kart kutuları kaldırıldı; Olayı ve Hikâyesi, en fazla 3 öne çıkan dönüm noktası ve Diğer Sanatçılardan Farkı
+- Kart içi gereksiz API anahtarı uyarıları kaldırıldı; sade "AI bağla" bağlantısı eklendi
+- Eski v1 rapor önbelleği otomatik sıfırlanır

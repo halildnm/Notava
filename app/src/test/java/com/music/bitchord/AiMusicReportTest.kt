@@ -19,6 +19,7 @@ import com.music.bitchord.data.ai.SongAiReport
 import com.music.bitchord.data.ai.SongGroundingFacts
 import com.music.bitchord.data.ai.WikipediaExtract
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.ui.ai.buildCompactReportTags
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -410,13 +411,36 @@ class AiMusicReportTest {
         assertEquals(AiReportSource.FALLBACK, trSong.source)
         assertEquals("Anatolian Rock", trSong.primaryGenre)
         assertTrue(trSong.overview.contains("Gülpembe"))
-        assertTrue(trSong.musicalAnalysis.contains("88 BPM"))
+        assertTrue(trSong.overview.contains("YouTube"))
+        assertEquals("", trSong.significance)
+        assertEquals("", trSong.musicalAnalysis)
+        assertNull(trSong.lyricalThemes)
+        assertTrue(trSong.similarVibe.isEmpty())
+        assertTrue(trSong.subgenres.size <= 2)
+        assertFalse(trSong.overview.contains("API anahtarı"))
+        assertFalse(trSong.overview.contains("Gemini API key"))
         assertTrue(trSong.sources.contains("Wikipedia (TR)"))
 
         val enMinimalSong = FallbackReportBuilder.buildSongReport("k2", SongGroundingFacts(sampleSong()), "en-US", nowMs = 2L)
         assertEquals("Music", enMinimalSong.primaryGenre)
         assertTrue(enMinimalSong.overview.contains("Barış Manço"))
-        assertTrue(enMinimalSong.significance.contains("Gemini API key"))
+        assertTrue(enMinimalSong.overview.contains("Gülpembe"))
+        assertEquals("", enMinimalSong.significance)
+        assertEquals("", enMinimalSong.musicalAnalysis)
+        assertNull(enMinimalSong.lyricalThemes)
+        assertFalse(enMinimalSong.overview.contains("Gemini API key"))
+
+        val longExtract = buildString {
+            append("First concise sentence introduces the track and its era clearly. ")
+            append("Second sentence explains how the band recorded it in Istanbul during a pivotal tour. ")
+            append("Third sentence highlights why audiences embraced the melody immediately upon release. ")
+            append("Fourth sentence adds extended archival context that exceeds the concise display budget. ")
+            append("Fifth sentence should definitely be trimmed off cleanly at a sentence boundary.")
+        }
+        val trimmed = FallbackReportBuilder.trimConcise(longExtract, maxChars = 360)
+        assertTrue(trimmed.length <= 360)
+        assertTrue(trimmed.endsWith("."))
+        assertFalse(trimmed.contains("Fifth sentence"))
 
         val artistFacts = ArtistGroundingFacts(
             context = ArtistReportContext(
@@ -433,7 +457,12 @@ class AiMusicReportTest {
         val trArtist = FallbackReportBuilder.buildArtistReport("ak1", artistFacts, "tr-TR", nowMs = 3L)
         assertEquals("Turkish Pop", trArtist.primaryGenre)
         assertTrue(trArtist.keyMilestones.any { it.contains("Şımarık") })
+        assertTrue(trArtist.keyMilestones.size <= 3)
         assertTrue(trArtist.significance.contains("10M"))
+        assertEquals("", trArtist.musicalStyle)
+        assertTrue(trArtist.funFacts.isEmpty())
+        assertFalse(trArtist.significance.contains("API anahtarı"))
+        assertFalse(trArtist.overview.contains("API anahtarı"))
 
         val enEmptyArtist = FallbackReportBuilder.buildArtistReport(
             "ak2",
@@ -443,6 +472,80 @@ class AiMusicReportTest {
         )
         assertEquals("Music", enEmptyArtist.primaryGenre)
         assertTrue(enEmptyArtist.overview.contains("Unknown Artist"))
+        assertEquals("", enEmptyArtist.significance)
+        assertEquals("", enEmptyArtist.musicalStyle)
+        assertFalse(enEmptyArtist.overview.contains("Gemini API key"))
+    }
+
+    @Test
+    fun `parseSongReportJson concise v2 payload leaves significance blank and caps mood tags`() {
+        val facts = SongGroundingFacts(song = sampleSong(title = "Yalnızlık Senfonisi", artist = "Sezen Aksu"))
+        val raw = """
+            {
+              "primaryGenre": "Turkish Pop",
+              "era": "1989",
+              "moodTags": ["Emotional", "Nostalgic", "Extra"],
+              "overview": "A classic ballad capturing heartbreak with dramatic restraint.",
+              "lyricalThemes": "Explores solitude after love fades."
+            }
+        """.trimIndent()
+        val report = GeminiAiClient.parseSongReportJson(raw, "song:v2:en", facts, "en-US", "gemini-3.5-flash-lite", nowMs = 10L)
+        assertEquals("Turkish Pop", report.primaryGenre)
+        assertEquals("1989", report.era)
+        assertEquals(listOf("Emotional", "Nostalgic"), report.moodTags)
+        assertEquals("", report.significance)
+        assertEquals("Explores solitude after love fades.", report.lyricalThemes)
+    }
+
+    @Test
+    fun `parseArtistReportJson caps milestones to 3 and clears funFacts`() {
+        val facts = ArtistGroundingFacts(context = ArtistReportContext(browseId = "UC7", name = "Duman"))
+        val raw = """
+            {
+              "primaryGenre": "Turkish Rock",
+              "subgenres": ["Grunge", "Alternative Rock", "Post-Grunge"],
+              "overview": "Formed in Istanbul in 1999.",
+              "significance": "Blended Seattle grunge with Turkish melodic phrasing.",
+              "keyMilestones": ["Eski Köprünün Altında", "Belki Alışman Lazım", "Seni Kendime Sakladım", "Darmaduman"],
+              "funFacts": ["Should be ignored in v2"]
+            }
+        """.trimIndent()
+        val report = GeminiAiClient.parseArtistReportJson(raw, "artist:UC7:en", facts, "en-US", "gemini-3.5-flash-lite", nowMs = 11L)
+        assertEquals(listOf("Grunge", "Alternative Rock"), report.subgenres)
+        assertEquals(3, report.keyMilestones.size)
+        assertTrue(report.funFacts.isEmpty())
+    }
+
+    @Test
+    fun `cache discards legacy v1 snapshot and preserves v2 snapshot`() {
+        val legacySnapshot = AiReportCacheSnapshot(
+            version = 1,
+            songs = mapOf("s1" to sampleSongReport("s1")),
+            artists = mapOf("a1" to sampleArtistReport("a1")),
+        )
+        val fromLegacy = AiReportCacheEngine(legacySnapshot)
+        assertEquals(0, fromLegacy.totalCount())
+
+        val v2Engine = AiReportCacheEngine()
+        v2Engine.putSong(sampleSongReport("s2"))
+        val snapshot = v2Engine.snapshot()
+        assertEquals(AiReportCacheEngine.SCHEMA_VERSION, snapshot.version)
+
+        val restored = AiReportCacheEngine(snapshot)
+        assertEquals(1, restored.totalCount())
+        restored.restore(legacySnapshot)
+        assertEquals(0, restored.totalCount())
+    }
+
+    @Test
+    fun `buildCompactReportTags caps at 3 and deduplicates case-insensitively`() {
+        val tags = buildCompactReportTags(
+            primaryGenre = "Anatolian Rock",
+            extras = listOf("anatolian rock", "1981", "Nostalgic", "Psychedelic"),
+            maxCount = 3,
+        )
+        assertEquals(listOf("Anatolian Rock", "1981", "Nostalgic"), tags)
+        assertTrue(buildCompactReportTags("  ", listOf("", "   ")).isEmpty())
     }
 
     @Test

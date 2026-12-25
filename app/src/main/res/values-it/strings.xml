@@ -1948,4 +1948,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">Flussi AI DJ recenti</string>
     <string name="ai_dj_remove_track">Rimuovi dal mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">Storia e importanza</string>
+    <string name="ai_section_lyrical_meaning">Significato del testo</string>
+    <string name="ai_section_artist_story">La sua storia e identità</string>
+    <string name="ai_section_artist_difference">Cosa lo rende unico</string>
+    <string name="ai_section_artist_start_points">Da dove iniziare · Tappe</string>
+    <string name="ai_action_connect_ai">Collega IA</string>
 </resources>

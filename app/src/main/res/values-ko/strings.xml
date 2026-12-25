@@ -1839,4 +1839,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">최근 AI DJ 플로우</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">스토리와 의미</string>
+    <string name="ai_section_lyrical_meaning">가사의 의미</string>
+    <string name="ai_section_artist_story">스토리와 정체성</string>
+    <string name="ai_section_artist_difference">다른 아티스트와의 차이</string>
+    <string name="ai_section_artist_start_points">입문 추천 · 전환점</string>
+    <string name="ai_action_connect_ai">AI 연결</string>
 </resources>

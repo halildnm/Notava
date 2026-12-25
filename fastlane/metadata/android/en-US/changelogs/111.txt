@@ -1,0 +1,6 @@
+Streamlined Song & Artist AI Reports into a focused layout:
+- Max 2 clean cards and up to 3 top tags per report
+- Song Summary: Story & Significance, optional Lyrical Meaning, and a 1-line AI DJ action
+- Artist Report: no nested boxes; Their Story, up to 3 starting points, and What Sets Them Apart
+- Removed filler API key prompts inside cards; added a minimal inline Connect AI link
+- Automatically refreshes cached v1 reports

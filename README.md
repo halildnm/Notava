@@ -26,9 +26,9 @@
 ## Download
 
 - **GitHub Releases (Direct APK):** Download the latest signed APK from [**Releases**](https://github.com/halildnm/Notava/releases/latest):
-  - **`NotavaFOSS-v1.1.0_arm64-v8a.apk`** *(Recommended — ~17 MB, 100% FOSS, zero Google Play Services)*
-  - **`NotavaFOSS-v1.1.0.apk`** *(FOSS Universal — all CPU architectures)*
-  - **`Notava-v1.1.0_arm64-v8a.apk`** *(Full Edition — adds Google Cast, Wear OS, Google Drive backup & in-app updates)*
+  - **`NotavaFOSS-v1.1.1_arm64-v8a.apk`** *(Recommended — ~17 MB, 100% FOSS, zero Google Play Services)*
+  - **`NotavaFOSS-v1.1.1.apk`** *(FOSS Universal — all CPU architectures)*
+  - **`Notava-v1.1.1_arm64-v8a.apk`** *(Full Edition — adds Google Cast, Wear OS, Google Drive backup & in-app updates)*
 - **Obtainium (Auto-Updates from GitHub):** Add `https://github.com/halildnm/Notava` in [Obtainium](https://obtainium.imranr.dev/) and optionally filter APKs with `NotavaFOSS-.*_arm64-v8a\.apk` (for FOSS) or `Notava-v.*_arm64-v8a\.apk` (for Full).
 - **F-Droid / IzzyOnDroid:** FOSS flavor & Fastlane metadata are ready (`io.github.halildnm.notava`); submission metadata lives in [docs/fdroid-metadata-template.yml](docs/fdroid-metadata-template.yml).
 
@@ -40,8 +40,8 @@
 ## Features
 
 ### AI Music Intelligence (Privacy-First & On-Demand)
-- **AI Song Summaries:** Dedicated **AI** tab in Now Playing plus quick access from every song's `⋮` menu and Song Info dialog — primary genre, subgenres, era, mood tags, story, musical/cultural significance, production analysis, and lyrical themes.
-- **Artist Profile Reports:** Inline AI career overview, musical signature, influence, and milestones directly on artist pages.
+- **Focused AI Song Summaries:** Dedicated **AI** tab in Now Playing plus quick access from every song's `⋮` menu and Song Info dialog — up to 3 compact tags, **Story & Significance**, optional **Lyrical Meaning**, and a 1-line **AI DJ** launch action.
+- **Focused Artist Profile Reports:** Borderless inline AI report directly on artist pages — up to 3 tags, **Their Story & What They're About** with up to 3 quick starting points, and **What Sets Them Apart**.
 - **Dual Mode (Open Source + Optional Gemini BYOK):** Works out of the box with YouTube Music, MusicBrainz, and Wikipedia data — or connect your own free Google Gemini API key (stored locally with Android `EncryptedPrefs`, excluded from backups, automatic failover across Gemini 3.5 Flash-Lite / Helium / 3.8 Flash / 3.6 Flash).
 - **Persistent On-Device Cache:** Zero background AI polling; generated summaries are cached locally per language.
 

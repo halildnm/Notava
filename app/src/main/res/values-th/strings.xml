@@ -1981,4 +1981,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">Recent AI DJ flows</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">เรื่องราวและความสำคัญ</string>
+    <string name="ai_section_lyrical_meaning">ความหมายของเนื้อเพลง</string>
+    <string name="ai_section_artist_story">เรื่องราวและตัวตน</string>
+    <string name="ai_section_artist_difference">สิ่งที่ทำให้แตกต่าง</string>
+    <string name="ai_section_artist_start_points">เริ่มฟังที่นี่ · หมุดหมาย</string>
+    <string name="ai_action_connect_ai">เชื่อมต่อ AI</string>
 </resources>

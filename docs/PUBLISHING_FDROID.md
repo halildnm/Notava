@@ -26,7 +26,7 @@ GitHub Releases ve IzzyOnDroid üzerinde kendi imzaladığın APK'ların otomati
 
 IzzyOnDroid, F-Droid istemcilerinde (F-Droid, Droid-ify, Neo Store) doğrudan kullanılabilen en büyük ikinci açık kaynak Android deposudur.
 
-1. GitHub'da imzalı `NotavaFOSS-v1.1.0.apk` ve `NotavaFOSS-v1.1.0_arm64-v8a.apk` dosyalarını içeren `v1.1.0` sürümünü yayımla.
+1. GitHub'da imzalı `NotavaFOSS-v1.1.1.apk` ve `NotavaFOSS-v1.1.1_arm64-v8a.apk` dosyalarını içeren `v1.1.1` sürümünü yayımla.
 2. [IzzyOnDroid Inclusion Request](https://gitlab.com/IzzyOnDroid/repo/-/issues/new?issuable_template=Inclusion_Request) sayfasında yeni kayıt aç:
    - **Repo:** `https://github.com/halildnm/Notava`
    - **Package ID:** `io.github.halildnm.notava`

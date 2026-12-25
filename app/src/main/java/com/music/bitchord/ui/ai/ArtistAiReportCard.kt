@@ -114,112 +114,151 @@ fun ArtistAiReportCard(
 
     val activeReport = report ?: cached
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .animateContentSize()
-            .clip(RoundedCornerShape(18.dp))
-            .background(colors.cardBackground)
-            .border(0.75.dp, colors.cardBorder, RoundedCornerShape(18.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+    if (activeReport == null && !loading) {
+        // Single compact invite card before the report is generated.
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.cardBackground)
+                .border(0.75.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(19.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.ai_artist_report_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.primaryText,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp),
                 )
-                if (activeReport == null && !loading) {
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.ai_artist_report_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.primaryText,
+                    )
                     Text(
                         text = stringResource(R.string.ai_artist_report_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.secondaryText,
                     )
                 }
-            }
-            IconButton(
-                onClick = onOpenAiSettings,
-                modifier = Modifier.size(32.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.ai_settings_title),
-                    tint = colors.secondaryText,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            if (activeReport != null) {
                 IconButton(
-                    onClick = { expanded = !expanded },
+                    onClick = onOpenAiSettings,
                     modifier = Modifier.size(32.dp),
                 ) {
                     Icon(
-                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = stringResource(if (expanded) R.string.less else R.string.more),
-                        tint = colors.primaryText,
-                        modifier = Modifier.size(20.dp),
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = stringResource(R.string.ai_settings_title),
+                        tint = colors.secondaryText,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Start,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(colors.buttonBackground)
+                        .clickable { generate(false) }
+                        .padding(horizontal = 18.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = colors.buttonText,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_action_generate_report),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.buttonText,
                     )
                 }
             }
         }
-
-        when {
-            loading && activeReport == null -> {
-                AiLoadingStateCard(stage = stage, colors = colors)
-            }
-            activeReport != null && expanded -> {
-                ArtistAiReportBody(
-                    report = activeReport,
-                    colors = colors,
-                    warningMessage = warning,
-                    hasGeminiKey = hasGeminiKey,
-                    refreshing = loading,
-                    onRefresh = { generate(true) },
-                    onOpenSettings = onOpenAiSettings,
+    } else {
+        // Borderless outer container eliminates card-inside-card clutter once generated/loading.
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(18.dp),
                 )
-            }
-            activeReport == null -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Start,
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.ai_artist_report_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primaryText,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = onOpenAiSettings,
+                    modifier = Modifier.size(32.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(colors.buttonBackground)
-                            .clickable { generate(false) }
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = stringResource(R.string.ai_settings_title),
+                        tint = colors.secondaryText,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (activeReport != null) {
+                    IconButton(
+                        onClick = { expanded = !expanded },
+                        modifier = Modifier.size(32.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = colors.buttonText,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.ai_action_generate_report),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.buttonText,
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = stringResource(if (expanded) R.string.less else R.string.more),
+                            tint = colors.primaryText,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
+                }
+            }
+
+            when {
+                loading && activeReport == null -> {
+                    AiLoadingStateCard(stage = stage, colors = colors)
+                }
+                activeReport != null && expanded -> {
+                    ArtistAiReportBody(
+                        report = activeReport,
+                        colors = colors,
+                        warningMessage = warning,
+                        hasGeminiKey = hasGeminiKey,
+                        refreshing = loading,
+                        onRefresh = { generate(true) },
+                        onOpenSettings = onOpenAiSettings,
+                    )
                 }
             }
         }
     }
 }
+

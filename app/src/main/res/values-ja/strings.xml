@@ -1976,4 +1976,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">最近のAI DJフロー</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">ストーリーと重要性</string>
+    <string name="ai_section_lyrical_meaning">歌詞の意味</string>
+    <string name="ai_section_artist_story">ストーリーと特徴</string>
+    <string name="ai_section_artist_difference">他との違い</string>
+    <string name="ai_section_artist_start_points">まず聴くべき曲・転機</string>
+    <string name="ai_action_connect_ai">AIを接続</string>
 </resources>

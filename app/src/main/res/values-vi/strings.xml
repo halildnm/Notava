@@ -1915,4 +1915,12 @@
     <string name="ai_dj_empty_result">Could not match tracks for this prompt. Try a slightly broader mood or genre.</string>
     <string name="ai_dj_recent_sessions">Recent AI DJ flows</string>
     <string name="ai_dj_remove_track">Remove from mix</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">Câu chuyện &amp; Ý nghĩa</string>
+    <string name="ai_section_lyrical_meaning">Ý nghĩa lời bài hát</string>
+    <string name="ai_section_artist_story">Câu chuyện &amp; Điểm nổi bật</string>
+    <string name="ai_section_artist_difference">Điều tạo nên sự khác biệt</string>
+    <string name="ai_section_artist_start_points">Nên bắt đầu từ · Dấu mốc</string>
+    <string name="ai_action_connect_ai">Kết nối AI</string>
 </resources>

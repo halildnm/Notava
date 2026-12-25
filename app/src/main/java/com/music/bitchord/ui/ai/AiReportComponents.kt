@@ -18,17 +18,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -116,7 +114,17 @@ fun sheetReportColors(): AiReportSurfaceColors = AiReportSurfaceColors(
     buttonText = MaterialTheme.colorScheme.onPrimary,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Builds a clean, deduplicated tag strip capped at [maxCount] items (default 3). */
+internal fun buildCompactReportTags(
+    primaryGenre: String,
+    extras: List<String>,
+    maxCount: Int = 3,
+): List<String> = (listOf(primaryGenre) + extras)
+    .map { it.trim() }
+    .filter { it.isNotBlank() }
+    .distinctBy { it.lowercase() }
+    .take(maxCount.coerceAtLeast(0))
+
 @Composable
 fun SongAiReportBody(
     report: SongAiReport,
@@ -128,131 +136,77 @@ fun SongAiReportBody(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     onStartAiDj: (() -> Unit)? = null,
-    onSimilarVibeClick: ((String) -> Unit)? = null,
 ) {
+    val tags = buildCompactReportTags(
+        primaryGenre = report.primaryGenre,
+        extras = listOfNotNull(report.era) + report.moodTags + report.subgenres,
+        maxCount = 3,
+    )
+    val storyBody = listOf(report.overview.trim(), report.significance.trim())
+        .filter { it.isNotBlank() }
+        .distinct()
+        .joinToString("\n\n")
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AiGenreBadgesRow(
-            primaryGenre = report.primaryGenre,
-            subgenres = report.subgenres,
-            extraChips = listOfNotNull(report.era) + report.moodTags,
-            colors = colors,
-        )
+        if (tags.isNotEmpty()) {
+            AiCompactTagsRow(tags = tags, colors = colors)
+        }
 
-        AiReportSectionBlock(
-            icon = Icons.Rounded.MenuBook,
-            title = stringResource(R.string.ai_section_overview),
-            body = report.overview,
-            colors = colors,
-        )
-
-        AiSignificanceCallout(
-            title = stringResource(R.string.ai_section_song_significance),
-            body = report.significance,
-            colors = colors,
-        )
-
-        if (report.musicalAnalysis.isNotBlank()) {
+        // Card 1: Story & Significance
+        if (storyBody.isNotBlank()) {
             AiReportSectionBlock(
-                icon = Icons.Rounded.GraphicEq,
-                title = stringResource(R.string.ai_section_musical_analysis),
-                body = report.musicalAnalysis,
+                icon = Icons.Rounded.MenuBook,
+                title = stringResource(R.string.ai_section_song_story_importance),
+                body = storyBody,
                 colors = colors,
             )
         }
 
-        report.lyricalThemes?.takeIf { it.isNotBlank() }?.let { themes ->
-            AiReportSectionBlock(
+        // Card 2 (optional): Lyrical Meaning
+        report.lyricalThemes?.trim()?.takeIf { it.isNotBlank() }?.let { meaning ->
+            AiSignificanceCallout(
+                title = stringResource(R.string.ai_section_lyrical_meaning),
+                body = meaning,
+                colors = colors,
                 icon = Icons.Rounded.MusicNote,
-                title = stringResource(R.string.ai_section_lyrical_themes),
-                body = themes,
-                colors = colors,
             )
         }
 
-        if (report.similarVibe.isNotEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.cardBackground)
-                    .border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.ai_section_similar_vibe),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primaryText,
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    report.similarVibe.forEach { vibe ->
-                        Text(
-                            text = vibe,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.chipText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(colors.chipBackground)
-                                .then(
-                                    if (onSimilarVibeClick != null) {
-                                        Modifier.clickable { onSimilarVibeClick(vibe) }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
-                        )
-                    }
-                }
-            }
-        }
-
+        // Slim 1-line AI DJ launch action
         if (onStartAiDj != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.calloutBackground)
-                    .border(0.75.dp, colors.calloutBorder, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.chipBackground)
                     .clickable(onClick = onStartAiDj)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,
                     contentDescription = null,
                     tint = colors.accent,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.ai_dj_start_from_song),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.primaryText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.secondaryText,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -260,7 +214,6 @@ fun SongAiReportBody(
         AiReportFooterBar(
             source = report.source,
             modelId = report.modelId,
-            sources = report.sources,
             warningMessage = warningMessage,
             hasGeminiKey = hasGeminiKey,
             refreshing = refreshing,
@@ -282,61 +235,106 @@ fun ArtistAiReportBody(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tags = buildCompactReportTags(
+        primaryGenre = report.primaryGenre,
+        extras = listOfNotNull(report.origin, report.activeYears) + report.subgenres,
+        maxCount = 3,
+    )
+    val milestones = report.keyMilestones.map { it.trim() }.filter { it.isNotBlank() }.take(3)
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        AiGenreBadgesRow(
-            primaryGenre = report.primaryGenre,
-            subgenres = report.subgenres,
-            extraChips = listOfNotNull(report.origin, report.activeYears),
-            colors = colors,
-        )
-
-        AiReportSectionBlock(
-            icon = Icons.Rounded.MenuBook,
-            title = stringResource(R.string.ai_section_artist_overview),
-            body = report.overview,
-            colors = colors,
-        )
-
-        AiSignificanceCallout(
-            title = stringResource(R.string.ai_section_artist_significance),
-            body = report.significance,
-            colors = colors,
-        )
-
-        if (report.musicalStyle.isNotBlank()) {
-            AiReportSectionBlock(
-                icon = Icons.Rounded.GraphicEq,
-                title = stringResource(R.string.ai_section_musical_style),
-                body = report.musicalStyle,
-                colors = colors,
-            )
+        if (tags.isNotEmpty()) {
+            AiCompactTagsRow(tags = tags, colors = colors)
         }
 
-        if (report.keyMilestones.isNotEmpty()) {
-            AiBulletListBlock(
-                icon = Icons.Rounded.Timeline,
-                title = stringResource(R.string.ai_section_milestones),
-                items = report.keyMilestones,
-                colors = colors,
-            )
+        // Card 1: Their Story & What They're About (+ up to 3 milestones inline via thin divider)
+        if (report.overview.isNotBlank() || milestones.isNotEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.cardBackground)
+                    .border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MenuBook,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_section_artist_story),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primaryText,
+                    )
+                }
+                if (report.overview.isNotBlank()) {
+                    Text(
+                        text = report.overview,
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                        color = colors.primaryText.copy(alpha = 0.92f),
+                    )
+                }
+                if (milestones.isNotEmpty()) {
+                    if (report.overview.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        HorizontalDivider(color = colors.cardBorder)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    Text(
+                        text = stringResource(R.string.ai_section_artist_start_points),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.secondaryText,
+                    )
+                    milestones.forEach { line ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 7.dp)
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accent),
+                            )
+                            Text(
+                                text = line,
+                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                color = colors.primaryText.copy(alpha = 0.88f),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        if (report.funFacts.isNotEmpty()) {
-            AiBulletListBlock(
-                icon = Icons.Rounded.Lightbulb,
-                title = stringResource(R.string.ai_section_fun_facts),
-                items = report.funFacts,
+        // Card 2 (optional): What Sets Them Apart
+        if (report.significance.isNotBlank()) {
+            AiSignificanceCallout(
+                title = stringResource(R.string.ai_section_artist_difference),
+                body = report.significance,
                 colors = colors,
+                icon = Icons.Rounded.AutoAwesome,
             )
         }
 
         AiReportFooterBar(
             source = report.source,
             modelId = report.modelId,
-            sources = report.sources,
             warningMessage = warningMessage,
             hasGeminiKey = hasGeminiKey,
             refreshing = refreshing,
@@ -349,10 +347,8 @@ fun ArtistAiReportBody(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AiGenreBadgesRow(
-    primaryGenre: String,
-    subgenres: List<String>,
-    extraChips: List<String>,
+fun AiCompactTagsRow(
+    tags: List<String>,
     colors: AiReportSurfaceColors,
 ) {
     FlowRow(
@@ -360,26 +356,23 @@ fun AiGenreBadgesRow(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = primaryGenre,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = colors.buttonText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .clip(RoundedCornerShape(100.dp))
-                .background(colors.buttonBackground)
-                .padding(horizontal = 11.dp, vertical = 5.dp),
-        )
-        (subgenres + extraChips)
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.equals(primaryGenre, ignoreCase = true) }
-            .distinctBy { it.lowercase() }
-            .take(7)
-            .forEach { chip ->
+        tags.forEachIndexed { index, tag ->
+            if (index == 0) {
                 Text(
-                    text = chip,
+                    text = tag,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.buttonText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .background(colors.buttonBackground)
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                )
+            } else {
+                Text(
+                    text = tag,
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.chipText,
                     maxLines = 1,
@@ -391,6 +384,7 @@ fun AiGenreBadgesRow(
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
+        }
     }
 }
 
@@ -399,6 +393,7 @@ fun AiSignificanceCallout(
     title: String,
     body: String,
     colors: AiReportSurfaceColors,
+    icon: ImageVector = Icons.Rounded.Star,
 ) {
     Column(
         modifier = Modifier
@@ -414,7 +409,7 @@ fun AiSignificanceCallout(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Star,
+                imageVector = icon,
                 contentDescription = null,
                 tint = colors.accent,
                 modifier = Modifier.size(17.dp),
@@ -476,63 +471,6 @@ fun AiReportSectionBlock(
 }
 
 @Composable
-fun AiBulletListBlock(
-    icon: ImageVector,
-    title: String,
-    items: List<String>,
-    colors: AiReportSurfaceColors,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.cardBackground)
-            .border(0.75.dp, colors.cardBorder, RoundedCornerShape(14.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.primaryText,
-            )
-        }
-        items.forEach { line ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent),
-                )
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
-                    color = colors.primaryText.copy(alpha = 0.90f),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
 fun AiLoadingStateCard(
     stage: AiLoadingStage,
     colors: AiReportSurfaceColors,
@@ -571,17 +509,17 @@ fun AiLoadingStateCard(
 fun AiReportFooterBar(
     source: AiReportSource,
     modelId: String?,
-    sources: List<String>,
     warningMessage: String?,
     hasGeminiKey: Boolean,
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
     colors: AiReportSurfaceColors,
+    sources: List<String> = emptyList(),
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (!warningMessage.isNullOrBlank()) {
             Row(
@@ -590,65 +528,72 @@ fun AiReportFooterBar(
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.cardBackground)
                     .border(0.75.dp, colors.calloutBorder, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Info,
                     contentDescription = null,
                     tint = colors.accent,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
                 Text(
                     text = warningMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.primaryText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
             }
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = when (source) {
+                    AiReportSource.GEMINI -> {
+                        val modelLabel = GeminiModel.displayNameFor(modelId)
+                        stringResource(R.string.ai_badge_gemini, modelLabel)
+                    }
+                    AiReportSource.OPENAI_COMPATIBLE -> {
+                        val modelLabel = modelId?.takeIf { it.isNotBlank() } ?: "OpenAI"
+                        stringResource(R.string.ai_badge_openai, modelLabel)
+                    }
+                    AiReportSource.FALLBACK -> stringResource(R.string.ai_badge_fallback)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+
+            if (!hasGeminiKey) {
                 Text(
-                    text = when (source) {
-                        AiReportSource.GEMINI -> {
-                            val modelLabel = GeminiModel.displayNameFor(modelId)
-                            stringResource(R.string.ai_badge_gemini, modelLabel)
-                        }
-                        AiReportSource.OPENAI_COMPATIBLE -> {
-                            val modelLabel = modelId?.takeIf { it.isNotBlank() } ?: "OpenAI"
-                            stringResource(R.string.ai_badge_openai, modelLabel)
-                        }
-                        AiReportSource.FALLBACK -> stringResource(R.string.ai_badge_fallback)
-                    },
+                    text = stringResource(R.string.ai_action_connect_ai),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = colors.primaryText.copy(alpha = 0.88f),
+                    color = colors.accent,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(100.dp))
+                        .clickable(onClick = onOpenSettings)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
-                if (sources.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.ai_sources_label, sources.joinToString(" · ")),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.secondaryText,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-            Spacer(Modifier.width(8.dp))
+
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(100.dp))
                     .background(colors.chipBackground)
-                    .border(0.5.dp, colors.cardBorder, RoundedCornerShape(100.dp))
                     .clickable(enabled = !refreshing, onClick = onRefresh)
-                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -663,56 +608,16 @@ fun AiReportFooterBar(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = stringResource(R.string.ai_action_refresh),
                         tint = colors.primaryText,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
                 Text(
-                    text = stringResource(
-                        if (source == AiReportSource.FALLBACK && hasGeminiKey) {
-                            R.string.ai_action_enrich_gemini
-                        } else {
-                            R.string.ai_action_refresh
-                        },
-                    ),
+                    text = stringResource(R.string.ai_action_refresh),
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.primaryText,
                     maxLines = 1,
                 )
-            }
-        }
-
-        if (source == AiReportSource.FALLBACK && !hasGeminiKey) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.calloutBackground)
-                    .border(0.75.dp, colors.calloutBorder, RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenSettings)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Key,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(17.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.ai_add_key_prompt_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.primaryText,
-                    )
-                    Text(
-                        text = stringResource(R.string.ai_add_key_prompt_subtitle),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                }
             }
         }
     }

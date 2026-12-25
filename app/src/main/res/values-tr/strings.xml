@@ -1865,9 +1865,9 @@
     <string name="ai_song_summary_title">Yapay Zekâ Şarkı Özeti</string>
     <string name="ai_song_summary_action">Yapay Zekâ Özeti</string>
     <string name="ai_song_summary_prompt_title">Bu şarkı için yapay zekâ özeti oluştur</string>
-    <string name="ai_song_summary_prompt_subtitle">Şarkının türünü, hikâyesini, kültürel önemini ve müzikal yapısını keşfet.</string>
+    <string name="ai_song_summary_prompt_subtitle">Şarkının hikâyesini, önemini ve sözlerinin anlamını keşfet.</string>
     <string name="ai_artist_report_title">Yapay Zekâ Sanatçı Raporu</string>
-    <string name="ai_artist_report_subtitle">Tür kimliği, müzik tarihindeki önemi, tarzı ve kariyer dönüm noktaları</string>
+    <string name="ai_artist_report_subtitle">Olayı, hikâyesi, diğer sanatçılardan farkı ve başlangıç eserleri</string>
     <string name="ai_action_generate_summary">Özet Oluştur</string>
     <string name="ai_action_generate_report">Rapor Oluştur</string>
     <string name="ai_action_refresh">Yenile</string>
@@ -1962,4 +1962,12 @@
     <string name="ai_dj_empty_result">Bu istem için uygun parça eşleştirilemedi. Biraz daha genel bir ruh hali veya tür dene.</string>
     <string name="ai_dj_recent_sessions">Son AI DJ akışların</string>
     <string name="ai_dj_remove_track">Akıştan çıkar</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">Hikâyesi ve Önemi</string>
+    <string name="ai_section_lyrical_meaning">Sözlerin Anlamı</string>
+    <string name="ai_section_artist_story">Olayı ve Hikâyesi</string>
+    <string name="ai_section_artist_difference">Diğer Sanatçılardan Farkı</string>
+    <string name="ai_section_artist_start_points">Öne Çıkan Dönüm Noktaları</string>
+    <string name="ai_action_connect_ai">AI bağla</string>
 </resources>

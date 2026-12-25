@@ -137,33 +137,33 @@ object GeminiAiClient {
     }
 
     internal fun buildSongSystemInstruction(outputLanguage: String): String = """
-        You are an expert music historian, critic, and analyst inside the Notava music app.
-        Write the entire JSON report strictly in $outputLanguage using natural, engaging, accurate prose.
-        Return ONLY a valid JSON object with keys: primaryGenre, subgenres, era, moodTags, overview, significance, musicalAnalysis, lyricalThemes, similarVibe.
+        You are a sharp, engaging music magazine editor inside the Notava music app.
+        Write the entire JSON response strictly in $outputLanguage (~15–20 second read, zero fluff, zero technical audio jargon).
+        Return ONLY a valid JSON object with keys: primaryGenre, era, moodTags, overview, lyricalThemes.
         Ground your facts in the provided metadata, credits, MusicBrainz, and Wikipedia extracts.
         Do NOT fabricate exact release dates, chart positions, awards, or producer names if unsure or absent from context.
-        Clearly explain:
-        1) Exact genre, subgenres, era, and mood tags.
-        2) A rich, thorough overview & story behind the song.
-        3) Why the song is SIGNIFICANT in the artist's discography, its genre, or music culture/history.
-        4) Musical arrangement, production style, instrumentation, and atmosphere.
-        5) Lyrical themes (if relevant/known or hinted by the excerpt; empty string if purely instrumental/unknown).
-        6) 3-5 similar vibe artists or tracks as concise strings.
+        Fields:
+        1) primaryGenre: Single main genre label.
+        2) era: Release year or decade (e.g. 2004, 1990s).
+        3) moodTags: 1–2 concise mood tags.
+        4) overview: 2–4 vivid, concise sentences explaining the story behind the song and why it matters in the artist's catalog or culture.
+        5) lyricalThemes: 2–3 concise sentences explaining what the lyrics are about and their emotional core; empty string "" if purely instrumental or unknown.
     """.trimIndent()
 
     internal fun buildArtistSystemInstruction(outputLanguage: String): String = """
-        You are an expert music historian, critic, and biographer inside the Notava music app.
-        Write the entire JSON report strictly in $outputLanguage using natural, engaging, accurate prose.
-        Return ONLY a valid JSON object with keys: primaryGenre, subgenres, origin, activeYears, overview, significance, musicalStyle, keyMilestones, funFacts.
+        You are a sharp, engaging music magazine editor inside the Notava music app.
+        Write the entire JSON response strictly in $outputLanguage (~15–20 second read, crisp prose, zero fluff).
+        Return ONLY a valid JSON object with keys: primaryGenre, subgenres, origin, activeYears, overview, significance, keyMilestones.
         Ground your facts in the provided YouTube Music bio, discography, MusicBrainz, and Wikipedia extracts.
         Do NOT fabricate exact dates, awards, or member names if unsure or absent from context.
-        Clearly explain:
-        1) Primary genre, subgenres, origin city/country, and active years.
-        2) A comprehensive overview and career arc.
-        3) Why this artist is SIGNIFICANT and influential in music history or their scene.
-        4) Signature musical style, vocal/instrumental traits, and recurring themes.
-        5) 3-5 key career milestones / standout releases.
-        6) 2-4 verified interesting facts or listening notes.
+        Focus directly on what a listener actually wants to know:
+        1) primaryGenre: Single primary genre.
+        2) subgenres: Up to 2 related subgenres.
+        3) origin: Origin city/country.
+        4) activeYears: Active years range (e.g. 1999–present).
+        5) overview: 2–4 crisp, engaging sentences telling who the artist is, how they emerged, and what they're all about.
+        6) significance: 2–4 punchy sentences specifically explaining what sets this artist apart from other artists in their genre or scene (signature identity, attitude, sound, or cultural edge).
+        7) keyMilestones: 2–3 short single-line starting points or career milestones (defining album/track and why it's essential).
     """.trimIndent()
 
     internal fun buildAiDjSystemInstruction(outputLanguage: String, targetCount: Int): String = """
@@ -401,10 +401,16 @@ object GeminiAiClient {
             throw GeminiApiException(null, "Malformed AI JSON for song report", err)
         }
 
-        val overview = obj.str("overview").orEmpty()
-        val significance = obj.str("significance").orEmpty()
-        if (overview.isBlank() && significance.isBlank()) {
+        val rawOverview = obj.str("overview").orEmpty()
+        val rawSignificance = obj.str("significance").orEmpty()
+        if (rawOverview.isBlank() && rawSignificance.isBlank()) {
             throw GeminiApiException(null, "Incomplete AI song report")
+        }
+        val resolvedOverview = rawOverview.ifBlank { rawSignificance }
+        val resolvedSignificance = if (rawOverview.isNotBlank() && rawSignificance != rawOverview) {
+            rawSignificance
+        } else {
+            ""
         }
 
         val primaryGenre = obj.str("primaryGenre")
@@ -422,11 +428,11 @@ object GeminiAiClient {
             source = source,
             modelId = modelId,
             primaryGenre = primaryGenre,
-            subgenres = obj.strList("subgenres").ifEmpty { facts.artistGenres.drop(1) }.take(4),
+            subgenres = obj.strList("subgenres").ifEmpty { facts.artistGenres.drop(1) }.take(2),
             era = obj.str("era") ?: facts.releaseDate?.take(4),
-            moodTags = obj.strList("moodTags").take(5),
-            overview = overview.ifBlank { significance },
-            significance = significance.ifBlank { overview },
+            moodTags = obj.strList("moodTags").take(2),
+            overview = resolvedOverview,
+            significance = resolvedSignificance,
             musicalAnalysis = obj.str("musicalAnalysis").orEmpty(),
             lyricalThemes = obj.str("lyricalThemes"),
             similarVibe = obj.strList("similarVibe").take(6),
@@ -472,14 +478,14 @@ object GeminiAiClient {
             primaryGenre = primaryGenre,
             subgenres = obj.strList("subgenres")
                 .ifEmpty { (facts.cachedGenres + facts.artistInfo?.genres.orEmpty()).distinct().drop(1) }
-                .take(4),
+                .take(2),
             origin = obj.str("origin") ?: facts.artistInfo?.countryOrArea,
             activeYears = obj.str("activeYears") ?: facts.artistInfo?.activeYears,
             overview = overview.ifBlank { significance },
             significance = significance.ifBlank { overview },
             musicalStyle = obj.str("musicalStyle").orEmpty(),
-            keyMilestones = obj.strList("keyMilestones").take(6),
-            funFacts = obj.strList("funFacts").take(5),
+            keyMilestones = obj.strList("keyMilestones").take(3),
+            funFacts = emptyList(),
             sources = (facts.sourceLabels() + listOf(sourceLabel)).distinct(),
         )
     }
@@ -629,48 +635,34 @@ object GeminiAiClient {
     private fun songResponseSchema(): JsonObject = buildJsonObject {
         put("type", "OBJECT")
         putJsonObject("properties") {
-            put("primaryGenre", stringSchema("Main musical genre label"))
-            put("subgenres", stringArraySchema("Up to 3-4 subgenres or microgenres"))
-            put("era", stringSchema("Release year or decade/era, e.g. 2000s / 2004"))
-            put("moodTags", stringArraySchema("3-5 concise mood/atmosphere tags"))
-            put("overview", stringSchema("Comprehensive 2-paragraph summary and context of the song"))
-            put("significance", stringSchema("Detailed explanation of why the song is important culturally, historically, or in the artist's catalog"))
-            put("musicalAnalysis", stringSchema("Production, instrumentation, vocal delivery, tempo, and sonic character"))
-            put("lyricalThemes", stringSchema("Themes and emotional arc of the lyrics; empty string if unknown or instrumental"))
-            put("similarVibe", stringArraySchema("3-5 similar artists or tracks"))
+            put("primaryGenre", stringSchema("Single main musical genre label"))
+            put("era", stringSchema("Release year or decade, e.g. 2004 or 1990s"))
+            put("moodTags", stringArraySchema("1-2 concise mood tags"))
+            put("overview", stringSchema("2-4 vivid, concise sentences covering the song's story and why it matters"))
+            put("lyricalThemes", stringSchema("2-3 concise sentences explaining lyrical meaning and emotion; empty string if instrumental or unknown"))
         }
         putJsonArray("required") {
             add(JsonPrimitive("primaryGenre"))
-            add(JsonPrimitive("subgenres"))
-            add(JsonPrimitive("moodTags"))
             add(JsonPrimitive("overview"))
-            add(JsonPrimitive("significance"))
-            add(JsonPrimitive("musicalAnalysis"))
-            add(JsonPrimitive("similarVibe"))
         }
     }
 
     private fun artistResponseSchema(): JsonObject = buildJsonObject {
         put("type", "OBJECT")
         putJsonObject("properties") {
-            put("primaryGenre", stringSchema("Primary genre of the artist"))
-            put("subgenres", stringArraySchema("Up to 3-4 related subgenres"))
+            put("primaryGenre", stringSchema("Single primary genre of the artist"))
+            put("subgenres", stringArraySchema("Up to 2 related subgenres"))
             put("origin", stringSchema("Origin city/country"))
-            put("activeYears", stringSchema("Active years range, e.g. 1998–present"))
-            put("overview", stringSchema("Comprehensive 2-paragraph biography and career arc"))
-            put("significance", stringSchema("Detailed explanation of the artist's importance, influence, and legacy"))
-            put("musicalStyle", stringSchema("Signature sound, vocal/instrumental traits, and lyrical approach"))
-            put("keyMilestones", stringArraySchema("3-5 major career milestones or defining releases"))
-            put("funFacts", stringArraySchema("2-4 verified interesting facts or listening notes"))
+            put("activeYears", stringSchema("Active years range, e.g. 1999–present"))
+            put("overview", stringSchema("2-4 crisp sentences telling who the artist is, their story, and what they're about"))
+            put("significance", stringSchema("2-4 punchy sentences explaining what sets this artist apart from peers in their genre or scene"))
+            put("keyMilestones", stringArraySchema("2-3 short single-line starting points or career milestones"))
         }
         putJsonArray("required") {
             add(JsonPrimitive("primaryGenre"))
-            add(JsonPrimitive("subgenres"))
             add(JsonPrimitive("overview"))
             add(JsonPrimitive("significance"))
-            add(JsonPrimitive("musicalStyle"))
             add(JsonPrimitive("keyMilestones"))
-            add(JsonPrimitive("funFacts"))
         }
     }
 

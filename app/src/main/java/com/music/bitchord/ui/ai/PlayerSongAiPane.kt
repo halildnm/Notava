@@ -189,9 +189,6 @@ fun PlayerSongAiPane(
                     onStartAiDj = {
                         com.music.bitchord.data.ai.dj.AiDjLaunchBus.launch(seedSong = song)
                     },
-                    onSimilarVibeClick = { vibe ->
-                        com.music.bitchord.data.ai.dj.AiDjLaunchBus.launch(prompt = vibe, seedSong = song)
-                    },
                 )
             }
             else -> {

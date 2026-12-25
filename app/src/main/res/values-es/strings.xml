@@ -1981,4 +1981,12 @@
     <string name="ai_dj_empty_result">No se encontraron canciones para esta petición. Prueba un género o ambiente más amplio.</string>
     <string name="ai_dj_recent_sessions">Mezclas AI DJ recientes</string>
     <string name="ai_dj_remove_track">Quitar de la mezcla</string>
+
+    <!-- Focused AI Reports v2 -->
+    <string name="ai_section_song_story_importance">Historia e importancia</string>
+    <string name="ai_section_lyrical_meaning">Significado de la letra</string>
+    <string name="ai_section_artist_story">Su historia y de qué va</string>
+    <string name="ai_section_artist_difference">Qué lo hace diferente</string>
+    <string name="ai_section_artist_start_points">Por dónde empezar · Hitos</string>
+    <string name="ai_action_connect_ai">Conectar IA</string>
 </resources>

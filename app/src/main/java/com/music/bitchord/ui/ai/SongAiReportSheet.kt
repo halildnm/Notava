@@ -198,7 +198,6 @@ fun SongAiReportSheet(
                     onRefresh = { generate(true) },
                     onOpenSettings = onOpenSettings,
                     onStartAiDj = onStartAiDj?.let { launch -> { launch(null, song) } },
-                    onSimilarVibeClick = onStartAiDj?.let { launch -> { vibe -> launch(vibe, song) } },
                 )
             }
 
