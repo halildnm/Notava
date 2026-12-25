@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">顯示 AI 摘要</string>
     <string name="close_ai_summary">隱藏 AI 摘要</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">歌詞含義</string>
+    <string name="lyric_annotations_switch_genius">正在顯示 Genius 註釋</string>
+    <string name="lyric_annotations_switch_ai">正在顯示 AI 歌詞解析</string>
+    <string name="lyric_annotations_ai_ready">AI 歌詞解析已就緒</string>
+    <string name="lyric_annotations_ai_active">AI 歌詞解析已啟用</string>
 </resources>

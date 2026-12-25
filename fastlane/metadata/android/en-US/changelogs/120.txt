@@ -1,0 +1,5 @@
+Genius-style Line-by-Line Lyric Annotations (Hybrid Genius + AI):
+- Free Genius community notes load quietly and highlight meaningful lines in Genius yellow across any lyrics provider
+- Long-press a highlighted line for a clean annotation card (auto-pauses playback and resumes on close) with 1-tap translation and Jump to line
+- Long-press any un-annotated line to explain just that line on demand with your connected AI
+- Switch between Genius and AI anytime via the Lyrics toolbar

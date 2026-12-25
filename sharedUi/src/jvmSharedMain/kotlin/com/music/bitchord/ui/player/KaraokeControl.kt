@@ -90,6 +90,7 @@ internal fun LyricsToggles(
     left: Boolean,
     enabled: Boolean = true,
     onKaraokeTouch: () -> Unit = {},
+    annotations: LyricAnnotationsUi? = null,
 ) {
     val hasLyrics = enabled && !lyrics.isNullOrEmpty()
     val translate = @Composable {
@@ -100,6 +101,7 @@ internal fun LyricsToggles(
             onClick = translation.toggleTranslation,
         )
     }
+    val showAnnotationsDisc = annotations != null && PlayerPlatform.host.lyricAnnotationsAvailable
     when {
         left -> Row(verticalAlignment = Alignment.Top) {
             RomanizationToggleButton(
@@ -113,8 +115,28 @@ internal fun LyricsToggles(
                 translate()
             }
         }
-        karaoke -> KaraokeControl(enabled = enabled, onTouch = onKaraokeTouch)
-        else -> translate()
+        karaoke -> Row(verticalAlignment = Alignment.Top) {
+            if (showAnnotationsDisc && annotations != null) {
+                LyricAnnotationsToggleButton(
+                    ui = annotations,
+                    enabled = hasLyrics,
+                    onClick = annotations.onDiscClick,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            KaraokeControl(enabled = enabled, onTouch = onKaraokeTouch)
+        }
+        else -> Row(verticalAlignment = Alignment.Top) {
+            if (showAnnotationsDisc && annotations != null) {
+                LyricAnnotationsToggleButton(
+                    ui = annotations,
+                    enabled = hasLyrics,
+                    onClick = annotations.onDiscClick,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            translate()
+        }
     }
 }
 

@@ -1,6 +1,10 @@
 package com.music.bitchord.data.ai
 
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.lyrics.LyricAnnotation
+import com.music.bitchord.data.lyrics.LyricAnnotationOrigin
+import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -201,6 +205,63 @@ object OpenAiCompatibleAiClient {
             rawText = raw,
             fallbackTitle = userPrompt,
             source = AiReportSource.OPENAI_COMPATIBLE,
+            modelId = model.trim(),
+        )
+    }
+
+    suspend fun generateLyricAnnotations(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        song: Song,
+        lines: List<LyricLine>,
+        languageTag: String,
+    ): List<LyricAnnotation> = withContext(Dispatchers.IO) {
+        val outputLanguage = GeminiAiClient.displayLanguageName(languageTag)
+        val systemPrompt = GeminiAiClient.buildLyricAnnotationsSystemInstruction(outputLanguage)
+        val userPrompt = GeminiAiClient.buildLyricAnnotationsUserPrompt(song, lines, outputLanguage)
+        val raw = executeChatCompletion(
+            baseUrl = baseUrl,
+            apiKey = apiKey,
+            model = model,
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            expectJson = true,
+        )
+        GeminiAiClient.parseLyricAnnotationsJson(
+            rawText = raw,
+            lines = lines,
+            origin = LyricAnnotationOrigin.OPENAI_COMPATIBLE,
+            modelId = model.trim(),
+        )
+    }
+
+    suspend fun explainSingleLyricLine(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        song: Song,
+        lines: List<LyricLine>,
+        targetIndex: Int,
+        languageTag: String,
+    ): LyricAnnotation = withContext(Dispatchers.IO) {
+        val outputLanguage = GeminiAiClient.displayLanguageName(languageTag)
+        val systemPrompt = GeminiAiClient.buildSingleLineSystemInstruction(outputLanguage)
+        val userPrompt = GeminiAiClient.buildSingleLineUserPrompt(song, lines, targetIndex, outputLanguage)
+        val raw = executeChatCompletion(
+            baseUrl = baseUrl,
+            apiKey = apiKey,
+            model = model,
+            systemPrompt = systemPrompt,
+            userPrompt = userPrompt,
+            expectJson = true,
+            maxTokens = 1024,
+        )
+        GeminiAiClient.parseSingleLineAnnotationJson(
+            rawText = raw,
+            lines = lines,
+            targetIndex = targetIndex,
+            origin = LyricAnnotationOrigin.OPENAI_COMPATIBLE,
             modelId = model.trim(),
         )
     }

@@ -322,4 +322,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">Show AI summary</string>
     <string name="close_ai_summary">Hide AI summary</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">Lyric meanings</string>
+    <string name="lyric_annotations_switch_genius">Showing Genius notes</string>
+    <string name="lyric_annotations_switch_ai">Showing AI lyric meanings</string>
+    <string name="lyric_annotations_ai_ready">AI lyric meanings ready</string>
+    <string name="lyric_annotations_ai_active">AI lyric meanings active</string>
 </resources>

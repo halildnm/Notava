@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">AI サマリーを表示</string>
     <string name="close_ai_summary">AI サマリーを非表示</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">歌詞の意味</string>
+    <string name="lyric_annotations_switch_genius">Genius の解説を表示中</string>
+    <string name="lyric_annotations_switch_ai">AI 歌詞解説を表示中</string>
+    <string name="lyric_annotations_ai_ready">AI 歌詞解説の準備完了</string>
+    <string name="lyric_annotations_ai_active">AI 歌詞解説が有効です</string>
 </resources>

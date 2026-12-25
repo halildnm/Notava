@@ -1923,4 +1923,15 @@
     <string name="ai_section_artist_difference">Điều tạo nên sự khác biệt</string>
     <string name="ai_section_artist_start_points">Nên bắt đầu từ · Dấu mốc</string>
     <string name="ai_action_connect_ai">Kết nối AI</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">Đang giải thích câu này…</string>
+    <string name="ai_lyric_translate_note">Dịch chú thích</string>
+    <string name="ai_lyric_show_original">Hiện bản gốc</string>
+    <string name="ai_lyric_translate_failed">Không thể dịch</string>
+    <string name="ai_lyric_no_note_connect_ai">Chưa có chú thích Genius cho câu này. Kết nối AI để giải thích ngay lập tức.</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · Đã xác minh</string>
+    <string name="ai_lyric_switch_to_ai">Phân tích bằng AI</string>
+    <string name="ai_lyric_switch_to_genius">Chú thích Genius</string>
+    <string name="ai_lyric_jump_to_line">Chuyển đến câu này</string>
 </resources>

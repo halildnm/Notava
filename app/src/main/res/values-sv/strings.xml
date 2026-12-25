@@ -1856,4 +1856,15 @@
     <string name="ai_section_artist_difference">Vad som gör dem unika</string>
     <string name="ai_section_artist_start_points">Börja här · Milstolpar</string>
     <string name="ai_action_connect_ai">Anslut AI</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">Förklarar raden…</string>
+    <string name="ai_lyric_translate_note">Översätt anteckning</string>
+    <string name="ai_lyric_show_original">Visa original</string>
+    <string name="ai_lyric_translate_failed">Översättning ej tillgänglig</string>
+    <string name="ai_lyric_no_note_connect_ai">Ingen Genius-anteckning för den här raden. Anslut en AI-leverantör för omedelbar förklaring.</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · Verifierad</string>
+    <string name="ai_lyric_switch_to_ai">Analysera med AI</string>
+    <string name="ai_lyric_switch_to_genius">Genius-anteckning</string>
+    <string name="ai_lyric_jump_to_line">Hoppa till raden</string>
 </resources>

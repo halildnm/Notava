@@ -1956,4 +1956,15 @@
     <string name="ai_section_artist_difference">Cosa lo rende unico</string>
     <string name="ai_section_artist_start_points">Da dove iniziare · Tappe</string>
     <string name="ai_action_connect_ai">Collega IA</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">Spiegazione della riga…</string>
+    <string name="ai_lyric_translate_note">Traduci nota</string>
+    <string name="ai_lyric_show_original">Mostra originale</string>
+    <string name="ai_lyric_translate_failed">Traduzione non disponibile</string>
+    <string name="ai_lyric_no_note_connect_ai">Nessuna nota Genius per questa riga. Collega un provider IA per spiegarla subito.</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · Verificata</string>
+    <string name="ai_lyric_switch_to_ai">Analizza con IA</string>
+    <string name="ai_lyric_switch_to_genius">Nota Genius</string>
+    <string name="ai_lyric_jump_to_line">Vai alla riga</string>
 </resources>

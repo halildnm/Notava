@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">KI-Zusammenfassung anzeigen</string>
     <string name="close_ai_summary">KI-Zusammenfassung ausblenden</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">Textbedeutungen</string>
+    <string name="lyric_annotations_switch_genius">Genius-Notizen aktiv</string>
+    <string name="lyric_annotations_switch_ai">KI-Textanalyse aktiv</string>
+    <string name="lyric_annotations_ai_ready">KI-Textbedeutungen bereit</string>
+    <string name="lyric_annotations_ai_active">KI-Textbedeutungen aktiv</string>
 </resources>

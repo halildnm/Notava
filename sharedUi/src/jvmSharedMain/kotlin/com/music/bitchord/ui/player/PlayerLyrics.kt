@@ -22,6 +22,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -89,6 +90,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1821,6 +1823,14 @@ internal fun LyricsPanel(
     onPickLine: (Int) -> Unit = {},
     /** Tap while picking: add or drop that line. */
     onTogglePick: (Int) -> Unit = {},
+    /** Lyric line indices highlighted with Genius/AI annotations. */
+    annotatedLines: Set<Int> = emptySet(),
+    /** Maps annotated line index to its annotation ID so multi-line blocks connect smoothly. */
+    annotationGroups: Map<Int, String> = emptyMap(),
+    /** Enables Genius-style long-press annotations (separating share picking to the header Share button). */
+    annotationsEnabled: Boolean = false,
+    /** Long-press on a line opens its annotation card (or explains an un-annotated line). */
+    onLongPressAnnotation: ((Int) -> Unit)? = null,
     /**
      * Holds the sung line in the middle of the panel rather than at its top.
      * For the wide layouts — TV, landscape, tablet — where a column of lyrics
@@ -2309,6 +2319,20 @@ internal fun LyricsPanel(
                     animationSpec = tween(durationMillis = 420),
                     label = "lyricGlow",
                 )
+                val isAnnotated = !picking && index in annotatedLines
+                val groupId = if (isAnnotated) annotationGroups[index] else null
+                val prevSameGroup = groupId != null && annotationGroups[index - 1] == groupId
+                val nextSameGroup = groupId != null && annotationGroups[index + 1] == groupId
+                val rowShape = if (isAnnotated) {
+                    RoundedCornerShape(
+                        topStart = if (prevSameGroup) 4.dp else 10.dp,
+                        topEnd = if (prevSameGroup) 4.dp else 10.dp,
+                        bottomStart = if (nextSameGroup) 4.dp else 10.dp,
+                        bottomEnd = if (nextSameGroup) 4.dp else 10.dp,
+                    )
+                } else {
+                    RoundedCornerShape(10.dp)
+                }
                 // No width held back for the swell any more: nothing draws past
                 // its own bounds now that the playing line tops out at 1, so the
                 // text gets the full column and wraps where the panel does.
@@ -2351,7 +2375,7 @@ internal fun LyricsPanel(
                         }
                     }
                     .blur(blur, BlurredEdgeTreatment.Unbounded)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(rowShape)
                     // The chosen lines are marked on the row itself rather
                     // than with a mark beside it: a lane down the side would
                     // have to be reserved for every line whether or not
@@ -2362,41 +2386,82 @@ internal fun LyricsPanel(
                         when {
                             index in picked -> Color.White.copy(alpha = 0.16f)
                             picking -> Color.White.copy(alpha = 0.05f)
+                            isAnnotated -> GeniusHighlightYellow.copy(
+                                alpha = if (isActive || !isSynced) 0.28f else 0.20f,
+                            )
                             else -> Color.Transparent
                         },
                     )
-                    // A combined click because long-press is the way in: a list
-                    // of words gives no sign that pressing one does anything
-                    // beyond seeking, so the gesture has to be discoverable
-                    // from the header's link as well. Enabled only when there
-                    // is something to do — seek when the source stamps its
-                    // lines, choose while picking — so an unsynced row still
-                    // passes taps through to the panel behind it.
                     .then(
-                        if (canPick) {
-                            Modifier.combinedClickable(
-                                enabled = picking || isSynced,
-                                interactionSource = interaction,
-                                indication = LocalIndication.current,
-                                onLongClick = { onPickLine(index) },
-                                onClick = {
-                                    if (picking) {
-                                        onTogglePick(index)
-                                    } else {
-                                        onSeekToLine(line.timeMs)
-                                    }
-                                },
-                            )
+                        if (isAnnotated) {
+                            Modifier
+                                .border(
+                                    width = 0.75.dp,
+                                    color = GeniusHighlightYellow.copy(
+                                        alpha = if (isActive || !isSynced) 0.44f else 0.30f,
+                                    ),
+                                    shape = rowShape,
+                                )
+                                .drawBehind {
+                                    val barWidth = 3.5.dp.toPx()
+                                    val x = if (alignEnd) size.width - barWidth else 0f
+                                    drawRect(
+                                        color = GeniusHighlightYellow.copy(alpha = 0.92f),
+                                        topLeft = Offset(x, 0f),
+                                        size = Size(barWidth, size.height),
+                                    )
+                                }
                         } else {
-                            // Where a card cannot be made there is nothing to
-                            // pick, and a long press that did nothing would be
-                            // the only sign of it — so the row keeps the plain
-                            // tap it has always had.
-                            Modifier.clickable(
-                                enabled = isSynced,
-                                interactionSource = interaction,
-                                indication = LocalIndication.current,
-                            ) { onSeekToLine(line.timeMs) }
+                            Modifier
+                        },
+                    )
+                    // When Genius-style annotations are enabled, long-press opens the
+                    // annotation card (for both highlighted and un-annotated lines) while
+                    // single tap preserves seek-to-line; lyrics share lives strictly in
+                    // the top header Share button.
+                    .then(
+                        when {
+                            annotationsEnabled && onLongPressAnnotation != null -> {
+                                Modifier.combinedClickable(
+                                    enabled = picking || isSynced || annotationsEnabled,
+                                    interactionSource = interaction,
+                                    indication = LocalIndication.current,
+                                    onLongClick = {
+                                        if (!picking) {
+                                            onLongPressAnnotation(index)
+                                        }
+                                    },
+                                    onClick = {
+                                        when {
+                                            picking -> onTogglePick(index)
+                                            isSynced -> onSeekToLine(line.timeMs)
+                                            else -> onRevealControls()
+                                        }
+                                    },
+                                )
+                            }
+                            canPick -> {
+                                Modifier.combinedClickable(
+                                    enabled = picking || isSynced,
+                                    interactionSource = interaction,
+                                    indication = LocalIndication.current,
+                                    onLongClick = { onPickLine(index) },
+                                    onClick = {
+                                        if (picking) {
+                                            onTogglePick(index)
+                                        } else {
+                                            onSeekToLine(line.timeMs)
+                                        }
+                                    },
+                                )
+                            }
+                            else -> {
+                                Modifier.clickable(
+                                    enabled = isSynced,
+                                    interactionSource = interaction,
+                                    indication = LocalIndication.current,
+                                ) { onSeekToLine(line.timeMs) }
+                            }
                         },
                     )
                 // Lead and answering vocal are one row: they are one line of

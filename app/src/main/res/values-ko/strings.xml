@@ -1847,4 +1847,15 @@
     <string name="ai_section_artist_difference">다른 아티스트와의 차이</string>
     <string name="ai_section_artist_start_points">입문 추천 · 전환점</string>
     <string name="ai_action_connect_ai">AI 연결</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">이 구절을 설명하는 중…</string>
+    <string name="ai_lyric_translate_note">해설 번역</string>
+    <string name="ai_lyric_show_original">원문 보기</string>
+    <string name="ai_lyric_translate_failed">번역할 수 없음</string>
+    <string name="ai_lyric_no_note_connect_ai">이 줄에 Genius 해설이 없습니다. AI를 연결하면 원하는 줄을 바로 해설할 수 있습니다.</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · 인증됨</string>
+    <string name="ai_lyric_switch_to_ai">AI로 분석</string>
+    <string name="ai_lyric_switch_to_genius">Genius 해설</string>
+    <string name="ai_lyric_jump_to_line">이 줄로 이동</string>
 </resources>

@@ -1989,4 +1989,15 @@
     <string name="ai_section_artist_difference">สิ่งที่ทำให้แตกต่าง</string>
     <string name="ai_section_artist_start_points">เริ่มฟังที่นี่ · หมุดหมาย</string>
     <string name="ai_action_connect_ai">เชื่อมต่อ AI</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">กำลังอธิบายท่อนนี้…</string>
+    <string name="ai_lyric_translate_note">แปลคำอธิบาย</string>
+    <string name="ai_lyric_show_original">แสดงต้นฉบับ</string>
+    <string name="ai_lyric_translate_failed">ไม่สามารถแปลได้</string>
+    <string name="ai_lyric_no_note_connect_ai">ยังไม่มีคำอธิบายจาก Genius สำหรับท่อนนี้ เชื่อมต่อ AI เพื่ออธิบายได้ทันที</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · ยืนยันแล้ว</string>
+    <string name="ai_lyric_switch_to_ai">วิเคราะห์ด้วย AI</string>
+    <string name="ai_lyric_switch_to_genius">คำอธิบาย Genius</string>
+    <string name="ai_lyric_jump_to_line">ไปที่ท่อนนี้</string>
 </resources>

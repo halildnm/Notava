@@ -61,6 +61,7 @@ import com.music.bitchord.data.ai.AiProviderKind
 import com.music.bitchord.data.ai.AiReportCache
 import com.music.bitchord.data.ai.GeminiAiClient
 import com.music.bitchord.data.ai.GeminiModel
+import com.music.bitchord.data.ai.LyricAnnotationsCache
 import com.music.bitchord.data.ai.OpenAiCompatibleAiClient
 import com.music.bitchord.data.ai.OpenAiPreset
 import com.music.bitchord.ui.theme.AccentRed
@@ -88,11 +89,14 @@ fun AiSettingsSheet(
     val savedOpenAiKey by AiKeyStore.openAiApiKey.collectAsStateWithLifecycle()
     val keyRev by AiKeyStore.revision.collectAsStateWithLifecycle()
     val cacheRev by AiReportCache.revision.collectAsStateWithLifecycle()
+    val lyricAnnCacheRev by LyricAnnotationsCache.revision.collectAsStateWithLifecycle()
 
     val keyOrigin = remember(keyRev, savedCustomKey) { AiKeyStore.keyOrigin() }
     val openAiReady = remember(keyRev, savedOpenAiUrl, savedOpenAiModel) { AiKeyStore.isOpenAiConfigured() }
     val providerActive = remember(keyRev, savedProvider) { AiKeyStore.hasActiveProvider() }
-    val cacheCount = remember(cacheRev) { AiReportCache.totalCount() }
+    val cacheCount = remember(cacheRev, lyricAnnCacheRev) {
+        AiReportCache.totalCount() + LyricAnnotationsCache.totalCount()
+    }
 
     var selectedTab by remember(savedProvider) { mutableStateOf(savedProvider) }
 
@@ -549,9 +553,10 @@ fun AiSettingsSheet(
                     )
                 }
                 IconButton(
-                    enabled = cacheCount > 0,
+                    enabled = cacheCount > 0 || LyricAnnotationsCache.totalCount() > 0,
                     onClick = {
                         AiReportCache.clear()
+                        LyricAnnotationsCache.clear()
                         statusOk = true
                         statusText = cacheClearedLabel
                     },

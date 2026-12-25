@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">Yapay zekâ özetini göster</string>
     <string name="close_ai_summary">Yapay zekâ özetini gizle</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">Söz anlamları</string>
+    <string name="lyric_annotations_switch_genius">Genius notları gösteriliyor</string>
+    <string name="lyric_annotations_switch_ai">Yapay zekâ analizi gösteriliyor</string>
+    <string name="lyric_annotations_ai_ready">Yapay zekâ söz anlamları hazır</string>
+    <string name="lyric_annotations_ai_active">Yapay zekâ söz anlamları aktif</string>
 </resources>

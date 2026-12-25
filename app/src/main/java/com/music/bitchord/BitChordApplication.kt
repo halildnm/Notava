@@ -212,6 +212,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // Optional encrypted AI provider config, AI report cache, and AI DJ history.
         com.music.bitchord.data.ai.AiKeyStore.init(this)
         com.music.bitchord.data.ai.AiMusicReportRepository.init(this)
+        com.music.bitchord.data.ai.LyricAnnotationsCache.init(this)
         com.music.bitchord.data.ai.dj.AiDjRepository.init(this)
         // One cache directory can only be opened once per process, and
         // PlaybackService shares this one — so it's opened here, not there.

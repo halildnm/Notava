@@ -320,4 +320,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">Visa AI-sammanfattning</string>
     <string name="close_ai_summary">Dölj AI-sammanfattning</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">Textbetydelser</string>
+    <string name="lyric_annotations_switch_genius">Visar Genius-anteckningar</string>
+    <string name="lyric_annotations_switch_ai">Visar AI-textanalys</string>
+    <string name="lyric_annotations_ai_ready">AI-textbetydelser klara</string>
+    <string name="lyric_annotations_ai_active">AI-textbetydelser aktiva</string>
 </resources>

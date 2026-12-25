@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">Hiện tóm tắt AI</string>
     <string name="close_ai_summary">Ẩn tóm tắt AI</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">Ý nghĩa lời bài hát</string>
+    <string name="lyric_annotations_switch_genius">Đang hiển thị chú thích Genius</string>
+    <string name="lyric_annotations_switch_ai">Đang hiển thị phân tích AI</string>
+    <string name="lyric_annotations_ai_ready">Phân tích lời AI đã sẵn sàng</string>
+    <string name="lyric_annotations_ai_active">Phân tích lời AI đang bật</string>
 </resources>

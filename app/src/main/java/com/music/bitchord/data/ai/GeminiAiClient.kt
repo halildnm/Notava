@@ -1,6 +1,12 @@
 package com.music.bitchord.data.ai
 
 import com.music.bitchord.data.Http
+import com.music.bitchord.data.lyrics.LyricAnnotation
+import com.music.bitchord.data.lyrics.LyricAnnotationMatcher
+import com.music.bitchord.data.lyrics.LyricAnnotationOrigin
+import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.lyrics.isGeniusSectionHeader
+import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -10,6 +16,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -134,6 +141,130 @@ object GeminiAiClient {
             source = AiReportSource.GEMINI,
             modelId = result.modelId,
         )
+    }
+
+    suspend fun generateLyricAnnotations(
+        apiKey: String,
+        model: GeminiModel,
+        song: Song,
+        lines: List<LyricLine>,
+        languageTag: String,
+    ): Pair<List<LyricAnnotation>, String> = withContext(Dispatchers.IO) {
+        val outputLanguage = displayLanguageName(languageTag)
+        val systemInstruction = buildLyricAnnotationsSystemInstruction(outputLanguage)
+        val userPrompt = buildLyricAnnotationsUserPrompt(song, lines, outputLanguage)
+        val result = executeWithFailover(
+            apiKey = apiKey,
+            preferredModel = model,
+            systemInstruction = systemInstruction,
+            userPrompt = userPrompt,
+            schema = lyricAnnotationsResponseSchema(),
+        )
+        val annotations = parseLyricAnnotationsJson(
+            rawText = result.text,
+            lines = lines,
+            origin = LyricAnnotationOrigin.GEMINI,
+            modelId = result.modelId,
+        )
+        annotations to result.modelId
+    }
+
+    suspend fun explainSingleLyricLine(
+        apiKey: String,
+        model: GeminiModel,
+        song: Song,
+        lines: List<LyricLine>,
+        targetIndex: Int,
+        languageTag: String,
+    ): Pair<LyricAnnotation, String> = withContext(Dispatchers.IO) {
+        val outputLanguage = displayLanguageName(languageTag)
+        val systemInstruction = buildSingleLineSystemInstruction(outputLanguage)
+        val userPrompt = buildSingleLineUserPrompt(song, lines, targetIndex, outputLanguage)
+        val result = executeWithFailover(
+            apiKey = apiKey,
+            preferredModel = model,
+            systemInstruction = systemInstruction,
+            userPrompt = userPrompt,
+            schema = singleLineAnnotationResponseSchema(),
+        )
+        val annotation = parseSingleLineAnnotationJson(
+            rawText = result.text,
+            lines = lines,
+            targetIndex = targetIndex,
+            origin = LyricAnnotationOrigin.GEMINI,
+            modelId = result.modelId,
+        )
+        annotation to result.modelId
+    }
+
+    internal fun buildLyricAnnotationsSystemInstruction(outputLanguage: String): String = """
+        You are a sharp Genius-style music lyric editor inside the Notava music app.
+        Write ALL explanations strictly in $outputLanguage — natural, engaging, and zero robotic filler.
+        Return ONLY a valid JSON object: { "annotations": [ { "startLine": int, "endLine": int, "explanation": string } ] }.
+        Rules:
+        - Pick ONLY the 4 to 10 most meaningful, metaphorical, witty, emotional, or culturally notable single lines or 2–4 line couplets/bars from the numbered lyrics.
+        - Skip empty filler lines ("yeah", "ooh", "la la") and obvious literal lines with no deeper meaning.
+        - Do NOT annotate the same repeated chorus twice; annotate its first occurrence only (duplicates are linked automatically).
+        - startLine and endLine MUST be exact 0-based line numbers shown in square brackets `[N]`, with startLine <= endLine and at most 4 lines per block.
+        - Each explanation MUST be 2–4 concise, insightful sentences explaining the true meaning, hidden metaphor, wordplay, slang, or reference behind those exact lines.
+        - Do not invent fake autobiographical facts if unsure; interpret sensitively from the lyrics and known context.
+    """.trimIndent()
+
+    internal fun buildLyricAnnotationsUserPrompt(
+        song: Song,
+        lines: List<LyricLine>,
+        outputLanguage: String,
+    ): String = buildString {
+        appendLine("Output language: $outputLanguage")
+        appendLine("Song: ${song.title}")
+        appendLine("Artist: ${song.artist}")
+        song.albumName?.takeIf { it.isNotBlank() }?.let { appendLine("Album: $it") }
+        appendLine()
+        appendLine("Numbered lyrics (use these exact [index] numbers for startLine and endLine):")
+        var emitted = 0
+        lines.forEachIndexed { idx, line ->
+            if (!line.isGap && line.text.isNotBlank() && !isGeniusSectionHeader(line.text)) {
+                if (emitted < 180) {
+                    appendLine("[$idx] ${line.text.trim()}")
+                    emitted++
+                }
+            }
+        }
+    }
+
+    internal fun buildSingleLineSystemInstruction(outputLanguage: String): String = """
+        You are a sharp Genius-style music lyric editor inside the Notava music app.
+        Write the explanation strictly in $outputLanguage — natural, direct, and zero fluff.
+        Return ONLY a valid JSON object: { "startLine": int, "endLine": int, "explanation": string }.
+        Rules:
+        - Explain the specific target lyric line in the context of the whole song (metaphor, emotional subtext, wordplay, slang, or cultural reference).
+        - If the target line is inseparable from an adjacent line to form a 2-line couplet, you may include that 1 neighbor in startLine..endLine; otherwise set startLine and endLine to the target index itself.
+        - Keep the explanation to 2–4 crisp, insightful sentences.
+        - Do not fabricate real-world events if unsure.
+    """.trimIndent()
+
+    internal fun buildSingleLineUserPrompt(
+        song: Song,
+        lines: List<LyricLine>,
+        targetIndex: Int,
+        outputLanguage: String,
+    ): String = buildString {
+        appendLine("Output language: $outputLanguage")
+        appendLine("Song: ${song.title}")
+        appendLine("Artist: ${song.artist}")
+        appendLine("Target line index to explain: [$targetIndex] ${lines.getOrNull(targetIndex)?.text?.trim().orEmpty()}")
+        appendLine()
+        appendLine("Full song context (numbered lines):")
+        var emitted = 0
+        lines.forEachIndexed { idx, line ->
+            if (!line.isGap && line.text.isNotBlank() && !isGeniusSectionHeader(line.text)) {
+                if (emitted < 180) {
+                    val marker = if (idx == targetIndex) " >>> " else ""
+                    appendLine("$marker[$idx] ${line.text.trim()}")
+                    emitted++
+                }
+            }
+        }
     }
 
     internal fun buildSongSystemInstruction(outputLanguage: String): String = """
@@ -701,6 +832,169 @@ object GeminiAiClient {
             add(JsonPrimitive("moodTags"))
             add(JsonPrimitive("recommendedFlow"))
             add(JsonPrimitive("tracks"))
+        }
+    }
+
+    internal fun parseLyricAnnotationsJson(
+        rawText: String,
+        lines: List<LyricLine>,
+        origin: LyricAnnotationOrigin,
+        modelId: String?,
+    ): List<LyricAnnotation> {
+        if (lines.isEmpty()) throw GeminiApiException(null, "Empty lyrics")
+        val cleaned = stripCodeFences(rawText)
+        val obj = try {
+            json.parseToJsonElement(cleaned).jsonObject
+        } catch (err: Exception) {
+            throw GeminiApiException(null, "Malformed AI JSON for lyric annotations", err)
+        }
+        val items = obj["annotations"]?.jsonArray
+            ?: throw GeminiApiException(null, "Missing annotations array in AI response")
+
+        val claimed = HashSet<Int>()
+        val parsed = mutableListOf<LyricAnnotation>()
+
+        for (elem in items) {
+            if (parsed.size >= 14) break
+            val item = elem as? JsonObject ?: continue
+            val rawStart = (item["startLine"] as? JsonPrimitive)?.intOrNull ?: continue
+            val rawEnd = (item["endLine"] as? JsonPrimitive)?.intOrNull ?: rawStart
+            val explanation = item.str("explanation") ?: continue
+            if (explanation.length < 10) continue
+
+            val clampedStart = minOf(rawStart, rawEnd).coerceIn(0, lines.lastIndex)
+            val clampedEnd = maxOf(rawStart, rawEnd).coerceIn(clampedStart, minOf(lines.lastIndex, clampedStart + 4))
+
+            val span = (clampedStart..clampedEnd).filter { idx ->
+                val line = lines[idx]
+                !line.isGap && line.text.isNotBlank() && !isGeniusSectionHeader(line.text) && idx !in claimed
+            }
+            if (span.isEmpty()) continue
+
+            claimed.addAll(span)
+            val quote = LyricAnnotationMatcher.buildQuoteForLines(lines, span)
+            if (quote.isBlank()) continue
+
+            parsed += LyricAnnotation(
+                id = "ai:${span.first()}-${span.last()}",
+                lineIndices = span,
+                quote = quote,
+                explanation = explanation,
+                origin = origin,
+                modelId = modelId,
+                verified = false,
+                author = null,
+                translatable = false,
+                singleLine = false,
+            )
+        }
+
+        if (parsed.isEmpty()) {
+            throw GeminiApiException(null, "No valid lyric annotations returned by AI")
+        }
+
+        return LyricAnnotationMatcher.propagateRepeatedBlocks(
+            annotations = parsed.sortedBy { it.lineIndices.first() },
+            lines = lines,
+        )
+    }
+
+    internal fun parseSingleLineAnnotationJson(
+        rawText: String,
+        lines: List<LyricLine>,
+        targetIndex: Int,
+        origin: LyricAnnotationOrigin,
+        modelId: String?,
+    ): LyricAnnotation {
+        if (targetIndex !in lines.indices) throw GeminiApiException(null, "Target lyric line out of bounds")
+        val cleaned = stripCodeFences(rawText)
+        val obj = try {
+            json.parseToJsonElement(cleaned).jsonObject
+        } catch (err: Exception) {
+            throw GeminiApiException(null, "Malformed AI JSON for single lyric line", err)
+        }
+        val explanation = obj.str("explanation")
+            ?: throw GeminiApiException(null, "Missing explanation for lyric line")
+        if (explanation.length < 6) {
+            throw GeminiApiException(null, "Empty explanation for lyric line")
+        }
+
+        val rawStart = (obj["startLine"] as? JsonPrimitive)?.intOrNull ?: targetIndex
+        val rawEnd = (obj["endLine"] as? JsonPrimitive)?.intOrNull ?: targetIndex
+        val start = minOf(rawStart, targetIndex).coerceIn((targetIndex - 1).coerceAtLeast(0), targetIndex)
+        val end = maxOf(rawEnd, targetIndex).coerceIn(targetIndex, minOf(lines.lastIndex, targetIndex + 1))
+
+        val span = (start..end).filter { idx ->
+            val line = lines[idx]
+            !line.isGap && line.text.isNotBlank() && !isGeniusSectionHeader(line.text)
+        }.ifEmpty { listOf(targetIndex) }
+
+        val quote = LyricAnnotationMatcher.buildQuoteForLines(lines, span)
+            .ifBlank { lines[targetIndex].text.trim() }
+
+        return LyricAnnotation(
+            id = "single:$targetIndex",
+            lineIndices = span,
+            quote = quote,
+            explanation = explanation,
+            origin = origin,
+            modelId = modelId,
+            verified = false,
+            author = null,
+            translatable = false,
+            singleLine = true,
+        )
+    }
+
+    private fun lyricAnnotationsResponseSchema(): JsonObject = buildJsonObject {
+        put("type", "OBJECT")
+        putJsonObject("properties") {
+            putJsonObject("annotations") {
+                put("type", "ARRAY")
+                put("description", "4 to 10 high-signal Genius-style annotations for meaningful lines or couplets")
+                putJsonObject("items") {
+                    put("type", "OBJECT")
+                    putJsonObject("properties") {
+                        putJsonObject("startLine") {
+                            put("type", "INTEGER")
+                            put("description", "0-based start line index from [index]")
+                        }
+                        putJsonObject("endLine") {
+                            put("type", "INTEGER")
+                            put("description", "0-based end line index from [index], at most startLine + 3")
+                        }
+                        put("explanation", stringSchema("2-4 concise, vivid sentences explaining meaning, metaphor, or reference"))
+                    }
+                    putJsonArray("required") {
+                        add(JsonPrimitive("startLine"))
+                        add(JsonPrimitive("endLine"))
+                        add(JsonPrimitive("explanation"))
+                    }
+                }
+            }
+        }
+        putJsonArray("required") {
+            add(JsonPrimitive("annotations"))
+        }
+    }
+
+    private fun singleLineAnnotationResponseSchema(): JsonObject = buildJsonObject {
+        put("type", "OBJECT")
+        putJsonObject("properties") {
+            putJsonObject("startLine") {
+                put("type", "INTEGER")
+                put("description", "0-based start index (usually target index or target - 1)")
+            }
+            putJsonObject("endLine") {
+                put("type", "INTEGER")
+                put("description", "0-based end index (usually target index or target + 1)")
+            }
+            put("explanation", stringSchema("2-4 concise sentences explaining this line in song context"))
+        }
+        putJsonArray("required") {
+            add(JsonPrimitive("startLine"))
+            add(JsonPrimitive("endLine"))
+            add(JsonPrimitive("explanation"))
         }
     }
 

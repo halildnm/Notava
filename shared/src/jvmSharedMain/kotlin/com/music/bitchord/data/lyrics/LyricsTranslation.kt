@@ -65,6 +65,28 @@ object LyricsTranslation {
         data object Unavailable : RomanizationResult
     }
 
+    sealed interface TextTranslationResult {
+        data class Translated(
+            val text: String,
+            val sourceLanguage: String,
+        ) : TextTranslationResult
+
+        data class SameLanguage(val language: String) : TextTranslationResult
+        data object Unavailable : TextTranslationResult
+    }
+
+    private val textMemory = object {
+        private val entries = object : LinkedHashMap<String, TextTranslationResult>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<String, TextTranslationResult>) = size > 64
+        }
+
+        @Synchronized fun get(key: String): TextTranslationResult? = entries[key]
+
+        @Synchronized fun put(key: String, value: TextTranslationResult) {
+            entries[key] = value
+        }
+    }
+
     private const val ENDPOINT = "https://translate.googleapis.com/translate_a/single"
     private const val INPUT_TOOLS_ENDPOINT = "https://inputtools.google.com/request"
     // Version 3 invalidates answers cached before the Latin-script retry existed;
@@ -291,6 +313,71 @@ object LyricsTranslation {
             sourceLanguage = source,
             fromCache = false,
         )
+    }
+
+    /**
+     * Translates a single prose passage (such as a Genius community annotation)
+     * into [targetLanguageTag] using the same keyless translation endpoint.
+     */
+    suspend fun translateText(
+        text: String,
+        targetLanguageTag: String,
+    ): TextTranslationResult {
+        val cleaned = text.trim()
+        val target = targetLanguageTag.trim()
+        if (cleaned.isBlank() || target.isBlank()) return TextTranslationResult.Unavailable
+
+        val key = "$target:${cleaned.hashCode()}:${cleaned.length}"
+        textMemory.get(key)?.let { return it }
+
+        val clipped = if (cleaned.length > MAX_BATCH_CHARS) {
+            cleaned.substring(0, MAX_BATCH_CHARS).trimEnd() + "…"
+        } else {
+            cleaned
+        }
+
+        val body = FormBody.Builder()
+            .add("client", "dict-chrome-ex")
+            .add("sl", "auto")
+            .add("tl", target)
+            .add("dt", "t")
+            .add("q", clipped)
+            .build()
+        val request = Request.Builder()
+            .url(ENDPOINT)
+            .header("User-Agent", "BitChord/1.7.1")
+            .header("Accept", "application/json")
+            .post(body)
+            .build()
+        val response = try {
+            client.newCall(request).awaitBody()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            return TextTranslationResult.Unavailable
+        }
+
+        val parsed = runCatching {
+            val root = json.parseToJsonElement(response).jsonArray
+            val translatedBody = root[0].jsonArray.joinToString(separator = "") { segment ->
+                segment.jsonArray.getOrNull(0)?.jsonPrimitive?.contentOrNull.orEmpty()
+            }.trim()
+            val source = root.getOrNull(2)?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (translatedBody.isBlank()) return@runCatching TextTranslationResult.Unavailable
+            if (source.isNotBlank() && sameLanguage(source, target)) {
+                TextTranslationResult.SameLanguage(source)
+            } else {
+                TextTranslationResult.Translated(
+                    text = translatedBody,
+                    sourceLanguage = source.ifBlank { "auto" },
+                )
+            }
+        }.getOrElse { TextTranslationResult.Unavailable }
+
+        if (parsed !is TextTranslationResult.Unavailable) {
+            textMemory.put(key, parsed)
+        }
+        return parsed
     }
 
     private fun flatten(lines: List<LyricLine>): List<TextSlot> = buildList {

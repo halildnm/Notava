@@ -320,4 +320,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">نمایش خلاصه هوش مصنوعی</string>
     <string name="close_ai_summary">پنهان کردن خلاصه هوش مصنوعی</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">معنی متن آهنگ</string>
+    <string name="lyric_annotations_switch_genius">نمایش یادداشت‌های Genius</string>
+    <string name="lyric_annotations_switch_ai">نمایش تحلیل هوش مصنوعی</string>
+    <string name="lyric_annotations_ai_ready">تحلیل هوش مصنوعی متن آماده است</string>
+    <string name="lyric_annotations_ai_active">تحلیل هوش مصنوعی متن فعال است</string>
 </resources>

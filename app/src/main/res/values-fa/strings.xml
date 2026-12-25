@@ -1781,4 +1781,15 @@
     <string name="ai_section_artist_difference">چه چیزی او را متمایز می‌کند</string>
     <string name="ai_section_artist_start_points">از کجا شروع کنید · نقاط عطف</string>
     <string name="ai_action_connect_ai">اتصال هوش مصنوعی</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">در حال توضیح این خط…</string>
+    <string name="ai_lyric_translate_note">ترجمه یادداشت</string>
+    <string name="ai_lyric_show_original">نمایش متن اصلی</string>
+    <string name="ai_lyric_translate_failed">ترجمه در دسترس نیست</string>
+    <string name="ai_lyric_no_note_connect_ai">یادداشت Genius برای این خط موجود نیست. برای توضیح فوری یک سرویس هوش مصنوعی متصل کنید.</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · تأییدشده</string>
+    <string name="ai_lyric_switch_to_ai">تحلیل با هوش مصنوعی</string>
+    <string name="ai_lyric_switch_to_genius">یادداشت Genius</string>
+    <string name="ai_lyric_jump_to_line">رفتن به این خط</string>
 </resources>

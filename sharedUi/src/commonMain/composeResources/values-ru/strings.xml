@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">Показать ИИ-обзор</string>
     <string name="close_ai_summary">Скрыть ИИ-обзор</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">Смысл строк</string>
+    <string name="lyric_annotations_switch_genius">Показаны заметки Genius</string>
+    <string name="lyric_annotations_switch_ai">Показан ИИ-разбор текста</string>
+    <string name="lyric_annotations_ai_ready">ИИ-разбор текста готов</string>
+    <string name="lyric_annotations_ai_active">ИИ-разбор текста активен</string>
 </resources>

@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">Afficher le résumé IA</string>
     <string name="close_ai_summary">Masquer le résumé IA</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">Sens des paroles</string>
+    <string name="lyric_annotations_switch_genius">Notes Genius affichées</string>
+    <string name="lyric_annotations_switch_ai">Analyse IA affichée</string>
+    <string name="lyric_annotations_ai_ready">Analyse IA des paroles prête</string>
+    <string name="lyric_annotations_ai_active">Analyse IA des paroles active</string>
 </resources>

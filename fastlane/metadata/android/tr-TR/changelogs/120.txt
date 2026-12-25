@@ -1,0 +1,5 @@
+Genius tarzı satır satır söz anlamları (Hibrit Genius + AI):
+- Ücretsiz Genius notları arka planda yüklenir; anlamlı satırlar/dörtlükler tüm söz kaynaklarında Genius sarısıyla vurgulanır
+- Vurgulu satıra uzun basınca müzik duraklayıp sade anlam kartı açılır (tek tıkla çeviri ve Bu satıra atla; kapatınca devam eder)
+- Vurgusuz satıra uzun basınca bağlı AI ile anında o satır açıklanır
+- Sözler çubuğundan Genius ↔ AI arasında tek tıkla geçiş

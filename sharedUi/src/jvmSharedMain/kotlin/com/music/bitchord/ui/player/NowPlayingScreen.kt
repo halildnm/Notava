@@ -167,6 +167,7 @@ import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.isGeniusSectionHeader
 import com.music.bitchord.data.settings.LastPlayerScreen
 import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.model.LikeStatus
@@ -1317,6 +1318,49 @@ fun NowPlayingScreen(
         loadingText = lyricsLoadingText,
         haptics = haptics,
     )
+    var showAiSettingsOverlay by remember { mutableStateOf(false) }
+    val lyricAnnotationsEnabled = PlayerPlatform.host.lyricAnnotationsAvailable
+    val lyricAnnotations = rememberLyricAnnotations(
+        song = song,
+        lines = lyrics,
+        active = lyricsOpen,
+        onNeedsAiProvider = { showAiSettingsOverlay = true },
+    )
+    val currentIsPlaying by rememberUpdatedState(isPlaying)
+    var activeAnnotationLine by remember(song.videoId) { mutableStateOf<Int?>(null) }
+    var pausedForAnnotation by remember(song.videoId) { mutableStateOf(false) }
+
+    val openAnnotationAt: (Int) -> Unit = { lineIdx ->
+        val currentLines = lyrics.orEmpty()
+        val line = currentLines.getOrNull(lineIdx)
+        if (line != null && !line.isGap && !isGeniusSectionHeader(line.text)) {
+            haptics.play(Haptic.Select)
+            if (activeAnnotationLine == null && currentIsPlaying) {
+                pausedForAnnotation = true
+                onPlayPause()
+            } else if (activeAnnotationLine == null) {
+                pausedForAnnotation = false
+            }
+            activeAnnotationLine = lineIdx
+        }
+    }
+    val dismissAnnotation: () -> Unit = {
+        val shouldResume = pausedForAnnotation
+        activeAnnotationLine = null
+        pausedForAnnotation = false
+        if (shouldResume && !currentIsPlaying) {
+            onPlayPause()
+        }
+    }
+    val seekFromAnnotation: (Long) -> Unit = { timeMs ->
+        val shouldResume = pausedForAnnotation
+        activeAnnotationLine = null
+        pausedForAnnotation = false
+        seekToLyric(timeMs)
+        if (shouldResume && !currentIsPlaying) {
+            onPlayPause()
+        }
+    }
     // The drawer holding the finished card, set the moment Share is confirmed.
     // Nothing is drawn here: the picture is a bitmap and a canvas, which is the
     // phone's to make, so the request is handed down and the sheet comes back
@@ -1338,7 +1382,8 @@ fun NowPlayingScreen(
     val overlayOpen = remember {
         derivedStateOf {
             currentMenuOpen() || showAudioPipeline || showCast || showAudioOutput || showVideoQuality ||
-                showLyricsProviders || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
+                showLyricsProviders || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen ||
+                activeAnnotationLine != null || showAiSettingsOverlay
         }
     }
     val lyricsShareEnabled = lyricsShareAvailable
@@ -1360,6 +1405,7 @@ fun NowPlayingScreen(
     // main player and keeps the transport hidden (see [SlidingPlayerDeck]).
     LaunchedEffect(lyricsOpen) {
         if (!lyricsOpen && lyricPicker.picking) lyricPicker.cancel()
+        if (!lyricsOpen && activeAnnotationLine != null) dismissAnnotation()
     }
     // Nothing here resets [lyricsOpen] on a track change, deliberately. The
     // panel is a place, not a property of the track: someone reading along who
@@ -1440,6 +1486,10 @@ fun NowPlayingScreen(
     // instead of it: back should take away whichever of them is up and leave the
     // lyrics underneath exactly where the reader left them.
     PlayerBackHandler(enabled = lyricsShare != null) { lyricsShare = null }
+
+    PlayerBackHandler(enabled = activeAnnotationLine != null, onBack = dismissAnnotation)
+
+    PlayerBackHandler(enabled = showAiSettingsOverlay) { showAiSettingsOverlay = false }
 
     // Backing out of a pick drops the pick, not the panel: somebody who changed
     // their mind lands on the same verses they started from rather than having
@@ -2051,6 +2101,36 @@ fun NowPlayingScreen(
                 hazeState = playerHaze,
                 request = request,
                 onDismiss = { lyricsShare = null },
+            )
+        }
+        activeAnnotationLine?.let { lineIdx ->
+            val currentLines = lyrics.orEmpty()
+            val line = currentLines.getOrNull(lineIdx)
+            if (line != null) {
+                PlayerPlatform.host.LyricAnnotationSheet(
+                    song = song,
+                    lines = currentLines,
+                    lineIndex = lineIdx,
+                    existingAnnotation = lyricAnnotations.annotationForLine(lineIdx),
+                    songAnnotations = lyricAnnotations.songAnnotations,
+                    lineTimeMs = line.timeMs,
+                    isSynced = currentLines.any { it.timeMs > 0L },
+                    onSeekToLine = seekFromAnnotation,
+                    onSwitchToAi = {
+                        dismissAnnotation()
+                        lyricAnnotations.onSwitchToAi()
+                    },
+                    onSwitchToGenius = {
+                        dismissAnnotation()
+                        lyricAnnotations.onSwitchToGenius()
+                    },
+                    onDismiss = dismissAnnotation,
+                )
+            }
+        }
+        if (showAiSettingsOverlay) {
+            PlayerPlatform.host.AiSettingsOverlay(
+                onDismiss = { showAiSettingsOverlay = false },
             )
         }
         MixViewOverlay(hazeState = playerHaze)
@@ -2723,7 +2803,13 @@ fun NowPlayingScreen(
                                 LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = true)
                             },
                             translationToggle = {
-                                LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = false)
+                                LyricsToggles(
+                                    lyricsTranslation,
+                                    lyrics,
+                                    karaokeFeature,
+                                    left = false,
+                                    annotations = lyricAnnotations,
+                                )
                             },
                         ) { panelModifier ->
                             LyricsTranslationMotion(
@@ -2754,6 +2840,10 @@ fun NowPlayingScreen(
                                     picked = lyricPicker.picks,
                                     onPickLine = lyricPicker.pick,
                                     onTogglePick = lyricPicker.toggle,
+                                    annotatedLines = lyricAnnotations.annotatedLines,
+                                    annotationGroups = lyricAnnotations.annotationGroups,
+                                    annotationsEnabled = lyricAnnotationsEnabled,
+                                    onLongPressAnnotation = openAnnotationAt,
                                     centerFocus = true,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -4383,6 +4473,22 @@ fun NowPlayingScreen(
                                 // whichever way the controls are.
                                 val lyricsShareGlyphVisible = lyricsOpen && collapseDone && lyricsShareEnabled &&
                                     !lyrics.isNullOrEmpty() && (!lyricsControlsOpen || lyricPicker.picking)
+                                // Keep Share directly reachable from the Lyrics header even while
+                                // controls are open, since long-pressing lyric lines now opens
+                                // Genius/AI lyric annotations instead of Share picking.
+                                val lyricsShareBesideMenu = lyricsOpen && collapseDone && lyricsShareEnabled &&
+                                    !lyrics.isNullOrEmpty() && lyricsControlsOpen && !lyricPicker.picking && !showRevertCue
+                                if (lyricsShareBesideMenu) {
+                                    CircleGlyph(
+                                        icon = BitChordIcons.Share,
+                                        contentDescription = stringResource(Res.string.share),
+                                        onClick = lyricPicker.beginPicking,
+                                        haptic = Haptic.Select,
+                                        showDisc = false,
+                                        iconSize = 23.dp,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                }
                                 CircleGlyph(
                                     icon = when {
                                         showRevertCue -> Icons.AutoMirrored.Rounded.Undo
@@ -4462,6 +4568,10 @@ fun NowPlayingScreen(
                                         picked = lyricPicker.picks,
                                         onPickLine = lyricPicker.pick,
                                         onTogglePick = lyricPicker.toggle,
+                                        annotatedLines = lyricAnnotations.annotatedLines,
+                                        annotationGroups = lyricAnnotations.annotationGroups,
+                                        annotationsEnabled = lyricAnnotationsEnabled,
+                                        onLongPressAnnotation = openAnnotationAt,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -4505,6 +4615,7 @@ fun NowPlayingScreen(
                                     LyricsToggles(
                                         lyricsTranslation, lyrics, karaokeFeature, left = false,
                                         enabled = translateShown, onKaraokeTouch = { lyricsControlsTouches++ },
+                                        annotations = lyricAnnotations,
                                     )
                                 }
                             }

@@ -1983,4 +1983,15 @@
     <string name="ai_section_artist_difference">与其他艺人的不同</string>
     <string name="ai_section_artist_start_points">入坑起点 · 里程碑</string>
     <string name="ai_action_connect_ai">连接 AI</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">正在解析这一句…</string>
+    <string name="ai_lyric_translate_note">翻译注释</string>
+    <string name="ai_lyric_show_original">查看原文</string>
+    <string name="ai_lyric_translate_failed">暂时无法翻译</string>
+    <string name="ai_lyric_no_note_connect_ai">这句歌词暂无 Genius 注释。连接 AI 提供商即可即时解读任意歌词。</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · 已验证</string>
+    <string name="ai_lyric_switch_to_ai">用 AI 分析</string>
+    <string name="ai_lyric_switch_to_genius">Genius 注释</string>
+    <string name="ai_lyric_jump_to_line">跳到此句</string>
 </resources>

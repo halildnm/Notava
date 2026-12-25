@@ -3,13 +3,18 @@ package com.music.bitchord.data.lyrics
 import com.music.bitchord.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import org.jsoup.Jsoup
@@ -18,15 +23,33 @@ import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+@Serializable
+data class GeniusReferent(
+    val id: Long,
+    val fragment: String,
+    val annotation: String,
+    val verified: Boolean = false,
+    val votesTotal: Int = 0,
+    val author: String? = null,
+    val url: String? = null,
+)
+
+data class GeniusAnnotationsResult(
+    val songId: Long,
+    val songUrl: String?,
+    val referents: List<GeniusReferent>,
+)
+
 /**
- * Web scraper for Genius.com lyrics.
+ * Web scraper for Genius.com lyrics and community annotations.
  *
  * Used strictly as a last resort fallback when none of the time-synced providers
- * (LRCLIB, Musixmatch, BetterLyrics, KuGou, etc.) have lyrics for a track.
+ * (LRCLIB, Musixmatch, BetterLyrics, KuGou, etc.) have lyrics for a track, and
+ * for on-demand community lyric annotations via Genius's open referents API.
  *
  * Genius does not offer timestamps, but carries an immense catalogue. The scraper:
  *  1. Searches Genius's open multi-search endpoint (no API key required).
- *  2. Matches the best candidate song and grabs its webpage URL.
+ *  2. Matches the best candidate song and grabs its webpage URL / song ID.
  *  3. Fetches the page HTML and extracts lyrics from `data-lyrics-container` tags via Jsoup.
  *  4. Cleans out Genius metadata (headers, translation links, "You might also like", "Embed").
  *  5. Retains section headers (e.g. "[Verse 1]", "[Chorus]") for beautiful formatted display.
@@ -67,7 +90,139 @@ object Genius {
         }.getOrNull()
     }
 
-    private fun scrapeLyrics(title: String, artist: String): List<LyricLine>? {
+    /**
+     * Fetches verified and community lyric annotations (referents) for a song
+     * from Genius's open JSON API using the same Cloudflare-safe client.
+     */
+    suspend fun annotations(title: String, artist: String): GeniusAnnotationsResult? = withContext(Dispatchers.IO) {
+        runCatching {
+            fetchAnnotations(title, artist)
+        }.getOrNull()
+    }
+
+    private fun fetchAnnotations(title: String, artist: String): GeniusAnnotationsResult? {
+        val attempts = buildSearchAttempts(title, artist)
+        val match = attempts.asSequence()
+            .mapNotNull { attempt -> searchSongMatch(attempt.query, attempt.title, attempt.artist) }
+            .firstOrNull() ?: return null
+
+        val all = mutableListOf<GeniusReferent>()
+        for (page in 1..2) {
+            val url = "https://genius.com/api/referents?song_id=${match.id}&text_format=plain&per_page=50&page=$page"
+            val body = httpGet(url) ?: break
+            val parsed = parseReferentsJson(body)
+            if (parsed.isEmpty()) break
+            all += parsed
+            if (parsed.size < 45) break
+        }
+        val distinct = all.distinctBy { it.id }
+        return GeniusAnnotationsResult(
+            songId = match.id,
+            songUrl = match.url,
+            referents = distinct,
+        )
+    }
+
+    internal fun parseReferentsJson(body: String): List<GeniusReferent> {
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return emptyList()
+        val referents = root["response"]?.jsonObject?.get("referents")?.jsonArray ?: return emptyList()
+        val result = mutableListOf<GeniusReferent>()
+
+        for (elem in referents) {
+            val obj = elem as? JsonObject ?: continue
+            val id = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
+            val rawFragment = obj["fragment"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                .replace('\u00A0', ' ')
+                .replace('\u200B', ' ')
+                .replace('\uFEFF', ' ')
+                .trim()
+            if (rawFragment.isBlank()) continue
+
+            val annotationsArr = obj["annotations"]?.jsonArray ?: continue
+            val bestAnn = annotationsArr.mapNotNull { it as? JsonObject }
+                .filter { ann ->
+                    val state = ann["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    !state.equals("deleted", ignoreCase = true) &&
+                        !state.equals("rejected", ignoreCase = true)
+                }
+                .maxWithOrNull(
+                    compareBy<JsonObject>(
+                        { it["verified"]?.jsonPrimitive?.booleanOrNull == true },
+                        { it["votes_total"]?.jsonPrimitive?.intOrNull ?: 0 },
+                    ),
+                ) ?: continue
+
+            val bodyObj = bestAnn["body"]?.jsonObject
+            val plain = bodyObj?.get("plain")?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+                ?: extractDomPlainText(bodyObj?.get("dom"))
+            val cleanedAnnotation = cleanAnnotationText(plain)
+            if (cleanedAnnotation.length < 12) continue
+
+            val verified = bestAnn["verified"]?.jsonPrimitive?.booleanOrNull == true
+            val votes = bestAnn["votes_total"]?.jsonPrimitive?.intOrNull ?: 0
+            val author = bestAnn["authors"]?.jsonArray
+                ?.firstOrNull()?.let { it as? JsonObject }
+                ?.get("user")?.jsonObject
+                ?.get("name")?.jsonPrimitive?.contentOrNull
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+            val url = obj["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+
+            result += GeniusReferent(
+                id = id,
+                fragment = rawFragment,
+                annotation = cleanedAnnotation,
+                verified = verified,
+                votesTotal = votes,
+                author = author,
+                url = url,
+            )
+        }
+        return result
+    }
+
+    private fun extractDomPlainText(element: JsonElement?): String {
+        if (element == null) return ""
+        val sb = StringBuilder()
+        fun walk(node: JsonElement) {
+            when (node) {
+                is JsonObject -> {
+                    val tag = node["tag"]?.jsonPrimitive?.contentOrNull
+                    if (tag == "br") {
+                        sb.append('\n')
+                    } else if (tag == "p" && sb.isNotEmpty() && !sb.endsWith("\n\n")) {
+                        sb.append("\n\n")
+                    }
+                    node["children"]?.jsonArray?.forEach { walk(it) }
+                }
+                is JsonArray -> node.forEach { walk(it) }
+                else -> {
+                    val text = runCatching { node.jsonPrimitive.contentOrNull }.getOrNull()
+                    if (text != null) sb.append(text)
+                }
+            }
+        }
+        walk(element)
+        return sb.toString()
+    }
+
+    private fun cleanAnnotationText(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw
+            .replace('\u00A0', ' ')
+            .replace('\u200B', ' ')
+            .replace('\uFEFF', ' ')
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .lines()
+            .map { it.trim() }
+            .joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+    }
+
+    private fun buildSearchAttempts(title: String, artist: String): List<SearchAttempt> {
         val cleanTitle = cleanQuery(title)
         val cleanArtist = cleanQuery(artist)
 
@@ -121,10 +276,14 @@ object Genius {
             searchAttempts.add(SearchAttempt(extractedTitle, extractedTitle, extractedArtist))
         }
 
-        val distinctAttempts = searchAttempts.distinctBy { it.query }
+        return searchAttempts.distinctBy { it.query }
+    }
+
+    private fun scrapeLyrics(title: String, artist: String): List<LyricLine>? {
+        val distinctAttempts = buildSearchAttempts(title, artist)
 
         val songUrl = distinctAttempts.asSequence()
-            .mapNotNull { attempt -> searchSongUrl(attempt.query, attempt.title, attempt.artist) }
+            .mapNotNull { attempt -> searchSongMatch(attempt.query, attempt.title, attempt.artist)?.url }
             .firstOrNull() ?: return null
 
         val html = fetchHtml(songUrl)
@@ -139,10 +298,15 @@ object Genius {
      * Searches Genius for the track and returns the song's page URL.
      */
     internal fun searchSongUrl(cleanTitle: String, cleanArtist: String): String? {
-        return searchSongUrl("$cleanArtist $cleanTitle".trim(), cleanTitle, cleanArtist)
+        return searchSongMatch("$cleanArtist $cleanTitle".trim(), cleanTitle, cleanArtist)?.url
     }
 
-    private fun searchSongUrl(query: String, targetTitle: String, targetArtist: String): String? {
+    private data class SongMatch(
+        val id: Long,
+        val url: String,
+    )
+
+    private fun searchSongMatch(query: String, targetTitle: String, targetArtist: String): SongMatch? {
         val url = "https://genius.com/api/search/multi?q=${URLEncoder.encode(query, "UTF-8")}"
         val responseBody = httpGet(url) ?: return null
 
@@ -158,8 +322,10 @@ object Genius {
             val hits = songSection["hits"]?.jsonArray ?: return null
             val candidates = hits.mapNotNull { (it as? JsonObject)?.get("result")?.jsonObject }
 
-            val best = bestMatch(candidates, targetTitle, targetArtist)
-            best?.get("url")?.jsonPrimitive?.contentOrNull
+            val best = bestMatch(candidates, targetTitle, targetArtist) ?: return null
+            val songId = best["id"]?.jsonPrimitive?.longOrNull ?: return null
+            val songUrl = best["url"]?.jsonPrimitive?.contentOrNull ?: return null
+            SongMatch(id = songId, url = songUrl)
         }.getOrNull()
     }
 

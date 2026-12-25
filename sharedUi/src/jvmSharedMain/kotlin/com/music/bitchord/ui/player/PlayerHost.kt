@@ -7,8 +7,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.listentogether.PartyMember
+import com.music.bitchord.data.lyrics.LyricAnnotation
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.SongLyricAnnotations
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.LastPlayerScreen
@@ -207,6 +209,61 @@ interface PlayerHost {
         onScrollingChange: (Boolean) -> Unit,
         modifier: Modifier,
     ) = Unit
+
+    /** Whether Genius-style hybrid lyric annotations are available on this platform. */
+    val lyricAnnotationsAvailable: Boolean get() = false
+
+    /** Bumped whenever cached lyric annotations change for any song. */
+    val lyricAnnotationsRevision: StateFlow<Int> get() = DefaultAnnotationRevision
+
+    /** Returns cached lyric annotations projected onto [lines], with zero network I/O. */
+    fun cachedLyricAnnotations(song: Song, lines: List<LyricLine>): SongLyricAnnotations? = null
+
+    /** Silently fetches free Genius community annotations once per song. */
+    suspend fun loadGeniusLyricAnnotations(song: Song, lines: List<LyricLine>): SongLyricAnnotations? = null
+
+    /** Generates or activates full-song AI lyric annotations on demand. */
+    suspend fun generateAiLyricAnnotations(
+        song: Song,
+        lines: List<LyricLine>,
+        forceRefresh: Boolean = false,
+    ): LyricAnnotationsActionResult = LyricAnnotationsActionResult.Unavailable
+
+    /** Switches instantaneously between cached Genius and AI annotation layers. */
+    fun switchLyricAnnotationSource(
+        song: Song,
+        lines: List<LyricLine>,
+        targetGenius: Boolean,
+    ): SongLyricAnnotations? = null
+
+    /** Bottom sheet showing a single Genius or AI lyric annotation (or explaining an un-annotated line). */
+    @Composable
+    fun LyricAnnotationSheet(
+        song: Song,
+        lines: List<LyricLine>,
+        lineIndex: Int,
+        existingAnnotation: LyricAnnotation?,
+        songAnnotations: SongLyricAnnotations?,
+        lineTimeMs: Long,
+        isSynced: Boolean,
+        onSeekToLine: (Long) -> Unit,
+        onSwitchToAi: () -> Unit,
+        onSwitchToGenius: () -> Unit,
+        onDismiss: () -> Unit,
+    ) = Unit
+
+    /** Opens AI provider settings directly over the player when no provider is configured. */
+    @Composable
+    fun AiSettingsOverlay(onDismiss: () -> Unit) = Unit
+}
+
+private val DefaultAnnotationRevision = MutableStateFlow(0)
+
+sealed interface LyricAnnotationsActionResult {
+    data class Ready(val annotations: SongLyricAnnotations) : LyricAnnotationsActionResult
+    data object NeedsAiProvider : LyricAnnotationsActionResult
+    data class Failed(val message: String) : LyricAnnotationsActionResult
+    data object Unavailable : LyricAnnotationsActionResult
 }
 
 private val NoCast = MutableStateFlow(CastUi())

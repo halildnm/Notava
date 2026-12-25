@@ -330,6 +330,85 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         onScrollingChange = onScrollingChange,
         modifier = modifier,
     )
+
+    override val lyricAnnotationsAvailable: Boolean get() = true
+
+    override val lyricAnnotationsRevision: StateFlow<Int>
+        get() = com.music.bitchord.data.ai.LyricAnnotationsRepository.cacheRevision
+
+    override fun cachedLyricAnnotations(
+        song: Song,
+        lines: List<LyricLine>,
+    ): com.music.bitchord.data.lyrics.SongLyricAnnotations? =
+        com.music.bitchord.data.ai.LyricAnnotationsRepository.cached(song, lines)
+
+    override suspend fun loadGeniusLyricAnnotations(
+        song: Song,
+        lines: List<LyricLine>,
+    ): com.music.bitchord.data.lyrics.SongLyricAnnotations =
+        com.music.bitchord.data.ai.LyricAnnotationsRepository.ensureGeniusLoaded(song, lines)
+
+    override suspend fun generateAiLyricAnnotations(
+        song: Song,
+        lines: List<LyricLine>,
+        forceRefresh: Boolean,
+    ): LyricAnnotationsActionResult =
+        when (
+            val outcome = com.music.bitchord.data.ai.LyricAnnotationsRepository.generateAiAnnotations(
+                song = song,
+                lines = lines,
+                forceRefresh = forceRefresh,
+            )
+        ) {
+            is com.music.bitchord.data.ai.LyricAnnotationsOutcome.Ready ->
+                LyricAnnotationsActionResult.Ready(outcome.annotations)
+            com.music.bitchord.data.ai.LyricAnnotationsOutcome.NeedsAiProvider ->
+                LyricAnnotationsActionResult.NeedsAiProvider
+            is com.music.bitchord.data.ai.LyricAnnotationsOutcome.Failed ->
+                LyricAnnotationsActionResult.Failed(outcome.message)
+        }
+
+    override fun switchLyricAnnotationSource(
+        song: Song,
+        lines: List<LyricLine>,
+        targetGenius: Boolean,
+    ): com.music.bitchord.data.lyrics.SongLyricAnnotations? =
+        com.music.bitchord.data.ai.LyricAnnotationsRepository.switchSource(
+            song = song,
+            lines = lines,
+            targetGenius = targetGenius,
+        )
+
+    @Composable
+    override fun LyricAnnotationSheet(
+        song: Song,
+        lines: List<LyricLine>,
+        lineIndex: Int,
+        existingAnnotation: com.music.bitchord.data.lyrics.LyricAnnotation?,
+        songAnnotations: com.music.bitchord.data.lyrics.SongLyricAnnotations?,
+        lineTimeMs: Long,
+        isSynced: Boolean,
+        onSeekToLine: (Long) -> Unit,
+        onSwitchToAi: () -> Unit,
+        onSwitchToGenius: () -> Unit,
+        onDismiss: () -> Unit,
+    ) = com.music.bitchord.ui.ai.LyricAnnotationSheet(
+        song = song,
+        lines = lines,
+        lineIndex = lineIndex,
+        existingAnnotation = existingAnnotation,
+        songAnnotations = songAnnotations,
+        lineTimeMs = lineTimeMs,
+        isSynced = isSynced,
+        onSeekToLine = onSeekToLine,
+        onSwitchToAi = onSwitchToAi,
+        onSwitchToGenius = onSwitchToGenius,
+        onDismiss = onDismiss,
+    )
+
+    @Composable
+    override fun AiSettingsOverlay(onDismiss: () -> Unit) =
+        com.music.bitchord.ui.ai.AiSettingsSheet(onDismiss = onDismiss)
 }
 
 /**

@@ -2056,4 +2056,15 @@
     <string name="ai_section_artist_difference">Чем отличается от других</string>
     <string name="ai_section_artist_start_points">С чего начать · Вехи</string>
     <string name="ai_action_connect_ai">Подключить ИИ</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">Разбираем строку…</string>
+    <string name="ai_lyric_translate_note">Перевести заметку</string>
+    <string name="ai_lyric_show_original">Показать оригинал</string>
+    <string name="ai_lyric_translate_failed">Перевод недоступен</string>
+    <string name="ai_lyric_no_note_connect_ai">Для этой строки нет заметки Genius. Подключите ИИ-провайдер для мгновенного разбора.</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · Проверено</string>
+    <string name="ai_lyric_switch_to_ai">Разобрать с ИИ</string>
+    <string name="ai_lyric_switch_to_genius">Заметка Genius</string>
+    <string name="ai_lyric_jump_to_line">К этой строке</string>
 </resources>

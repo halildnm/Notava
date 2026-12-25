@@ -1872,4 +1872,15 @@
     <string name="ai_section_artist_difference">What Sets Them Apart</string>
     <string name="ai_section_artist_start_points">Where to Start · Milestones</string>
     <string name="ai_action_connect_ai">Connect AI</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">Explaining this line…</string>
+    <string name="ai_lyric_translate_note">Translate note</string>
+    <string name="ai_lyric_show_original">Show original</string>
+    <string name="ai_lyric_translate_failed">Translation unavailable</string>
+    <string name="ai_lyric_no_note_connect_ai">No Genius note for this line yet. Connect an AI provider to explain any line instantly.</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · Verified</string>
+    <string name="ai_lyric_switch_to_ai">Analyze with AI</string>
+    <string name="ai_lyric_switch_to_genius">Genius note</string>
+    <string name="ai_lyric_jump_to_line">Jump to line</string>
 </resources>

@@ -2012,4 +2012,15 @@
     <string name="ai_section_artist_difference">बाक़ियों से अलग क्या है</string>
     <string name="ai_section_artist_start_points">कहाँ से शुरू करें · पड़ाव</string>
     <string name="ai_action_connect_ai">AI जोड़ें</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="ai_lyric_explaining_line">इस पंक्ति का अर्थ तैयार हो रहा है…</string>
+    <string name="ai_lyric_translate_note">नोट अनुवाद करें</string>
+    <string name="ai_lyric_show_original">मूल दिखाएँ</string>
+    <string name="ai_lyric_translate_failed">अनुवाद उपलब्ध नहीं</string>
+    <string name="ai_lyric_no_note_connect_ai">इस पंक्ति के लिए Genius नोट नहीं है। तुरंत अर्थ जानने के लिए AI जोड़ें।</string>
+    <string name="ai_lyric_source_genius">Genius</string>
+    <string name="ai_lyric_source_genius_verified">Genius · सत्यापित</string>
+    <string name="ai_lyric_switch_to_ai">AI से विश्लेषण करें</string>
+    <string name="ai_lyric_switch_to_genius">Genius नोट</string>
+    <string name="ai_lyric_jump_to_line">इस पंक्ति पर जाएँ</string>
 </resources>

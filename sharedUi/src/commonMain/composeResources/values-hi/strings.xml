@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">AI सारांश दिखाएँ</string>
     <string name="close_ai_summary">AI सारांश छिपाएँ</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">बोलों का अर्थ</string>
+    <string name="lyric_annotations_switch_genius">Genius नोट्स दिखाए जा रहे हैं</string>
+    <string name="lyric_annotations_switch_ai">AI विश्लेषण दिखाया जा रहा है</string>
+    <string name="lyric_annotations_ai_ready">AI बोल विश्लेषण तैयार है</string>
+    <string name="lyric_annotations_ai_active">AI बोल विश्लेषण सक्रिय है</string>
 </resources>

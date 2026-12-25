@@ -226,4 +226,10 @@
     <!-- AI Song Summary tab -->
     <string name="open_ai_summary">แสดงสรุป AI</string>
     <string name="close_ai_summary">ซ่อนสรุป AI</string>
+    <!-- Genius-style lyric annotations -->
+    <string name="lyric_annotations_action">ความหมายเนื้อเพลง</string>
+    <string name="lyric_annotations_switch_genius">กำลังแสดงคำอธิบายจาก Genius</string>
+    <string name="lyric_annotations_switch_ai">กำลังแสดงการวิเคราะห์จาก AI</string>
+    <string name="lyric_annotations_ai_ready">ความหมายเนื้อเพลงโดย AI พร้อมแล้ว</string>
+    <string name="lyric_annotations_ai_active">กำลังใช้ความหมายเนื้อเพลงโดย AI</string>
 </resources>
