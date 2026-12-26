@@ -138,7 +138,7 @@ internal fun rememberLyricAnnotations(
         }
     }
 
-    val runAi = remember(host, scope) {
+    val runAi: (Boolean) -> Unit = remember(host, scope) {
         { force: Boolean ->
             val reqSong = latestSong
             val reqLines = latestLines
@@ -172,7 +172,7 @@ internal fun rememberLyricAnnotations(
         }
     }
 
-    val switchToGenius = remember(host, scope) {
+    val switchToGenius: () -> Unit = remember(host, scope) {
         {
             val reqSong = latestSong
             val reqLines = latestLines
@@ -191,7 +191,7 @@ internal fun rememberLyricAnnotations(
         }
     }
 
-    val switchToAi = remember(host, scope, runAi) {
+    val switchToAi: () -> Unit = remember(host, scope, runAi) {
         {
             val reqSong = latestSong
             val reqLines = latestLines
@@ -213,7 +213,7 @@ internal fun rememberLyricAnnotations(
         }
     }
 
-    val onDiscClick = remember(host, runAi, switchToAi, switchToGenius) {
+    val onDiscClick: () -> Unit = remember(host, runAi, switchToAi, switchToGenius) {
         {
             if (!latestLoadingAi && latestLines.isNotEmpty()) {
                 val current = latestState
