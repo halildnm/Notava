@@ -369,9 +369,10 @@ object LyricAnnotationsRepository {
                     val sameFingerprint = current?.lyricsFingerprint == fingerprint
                     val prevSingles = if (sameFingerprint) {
                         current?.singleLineAnnotations.orEmpty().filterNot { existingAnn ->
+                            val existingLang = existingAnn.languageTag
                             lineIndex in existingAnn.lineIndices &&
-                                (existingAnn.languageTag == null ||
-                                    LyricAnnotationsCacheEngine.normalizeLanguage(existingAnn.languageTag) == normLang)
+                                (existingLang == null ||
+                                    LyricAnnotationsCacheEngine.normalizeLanguage(existingLang) == normLang)
                         }
                     } else {
                         emptyList()
