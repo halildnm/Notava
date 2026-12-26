@@ -2103,6 +2103,12 @@ fun NowPlayingScreen(
                 onDismiss = { lyricsShare = null },
             )
         }
+        LaunchedEffect(lyrics, activeAnnotationLine) {
+            val idx = activeAnnotationLine ?: return@LaunchedEffect
+            if (idx !in lyrics.orEmpty().indices) {
+                dismissAnnotation()
+            }
+        }
         activeAnnotationLine?.let { lineIdx ->
             val currentLines = lyrics.orEmpty()
             val line = currentLines.getOrNull(lineIdx)
@@ -2798,6 +2804,11 @@ fun NowPlayingScreen(
                                     onShare = lyricPicker.share,
                                     hazeState = queueHaze,
                                 )
+                            },
+                            onShareClick = if (lyricsShareEnabled && lyricsTranslation.displayedLyrics.isNotEmpty()) {
+                                lyricPicker.beginPicking
+                            } else {
+                                null
                             },
                             romanizationToggle = {
                                 LyricsToggles(lyricsTranslation, lyrics, karaokeFeature, left = true)

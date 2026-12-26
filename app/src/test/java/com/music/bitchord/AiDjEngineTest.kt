@@ -9,6 +9,7 @@ import com.music.bitchord.data.ai.AiReportSource
 import com.music.bitchord.data.ai.GeminiAiClient
 import com.music.bitchord.data.ai.OpenAiCompatibleAiClient
 import com.music.bitchord.data.ai.dj.AiDjContextBuilder
+import com.music.bitchord.data.ai.dj.AiDjHistoryStore
 import com.music.bitchord.data.ai.dj.AiDjHistoryStoreEngine
 import com.music.bitchord.data.ai.dj.AiDjTrackResolver
 import com.music.bitchord.data.ai.dj.EnergyTarget
@@ -16,11 +17,17 @@ import com.music.bitchord.data.ai.dj.OnDeviceVibeDjEngine
 import com.music.bitchord.data.ai.dj.PromptIntentParser
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.playlist.DjFlowMode
+import com.music.bitchord.data.playlist.SmartPlaylistKind
 import com.music.bitchord.data.taste.AcousticProfile
 import com.music.bitchord.data.taste.DecayedScore
 import com.music.bitchord.data.taste.TasteProfileSnapshot
 import com.music.bitchord.playback.smart.EnergySample
 import com.music.bitchord.playback.smart.TrackAnalysis
+import com.music.bitchord.ui.ai.AiDjRouteStateHolder
+import com.music.bitchord.ui.ai.AiDjRouteUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +35,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 
 class AiDjEngineTest {
 
@@ -308,5 +316,62 @@ class AiDjEngineTest {
         )
         assertEquals("fast", ranked.first().videoId)
         assertEquals("kar", ranked.last().videoId)
+    }
+
+    @Test
+    fun historyStore_writeAtomicSerializesConcurrentWritesWithoutCorruption() = runBlocking {
+        val dir = Files.createTempDirectory("notava_aidj_test").toFile()
+        val target = dir.resolve("ai_dj_history.json")
+        try {
+            val jobs = (1..16).map { i ->
+                async(Dispatchers.IO) {
+                    val engine = AiDjHistoryStoreEngine(maxSessions = 4)
+                    engine.save(
+                        AiDjSession(
+                            id = "s$i",
+                            prompt = "night drive $i",
+                            title = "Mix $i",
+                            curatorNote = "Note $i",
+                            createdAtMs = 10_000L + i,
+                        ),
+                    )
+                    AiDjHistoryStore.writeAtomic(target, engine.encodeToJson())
+                }
+            }
+            jobs.awaitAll()
+            assertTrue(target.exists())
+            val verifier = AiDjHistoryStoreEngine(maxSessions = 4)
+            val loaded = verifier.loadFromJson(target.readText())
+            assertEquals(1, loaded.size)
+            assertTrue(loaded.first().id.startsWith("s"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun routeStateHolder_preservesActiveSessionAndPreventsDuplicateAutoTrigger() {
+        val routeId = 9001L
+        val session = AiDjSession(
+            id = "session-1",
+            prompt = "night rock",
+            title = "Night Rock",
+            curatorNote = "Warm guitars",
+        )
+        val state = AiDjRouteUiState(
+            promptText = "night rock",
+            seedSong = null,
+            useTasteDna = true,
+            flowPreference = AiDjFlowPreference.AUTO,
+            activeSession = session,
+            autoTriggered = true,
+            selectedSmartKind = SmartPlaylistKind.NIGHT_MODE,
+        )
+        AiDjRouteStateHolder.put(routeId, state)
+        val restored = AiDjRouteStateHolder.get(routeId)
+        assertNotNull(restored)
+        assertEquals("session-1", restored?.activeSession?.id)
+        assertTrue(restored?.autoTriggered == true)
+        assertEquals(SmartPlaylistKind.NIGHT_MODE, restored?.selectedSmartKind)
     }
 }

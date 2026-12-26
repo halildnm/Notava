@@ -23,7 +23,6 @@ sealed interface AppRoute {
     data object Sources : AppRoute
     data object ListenTogether : AppRoute
     data object WearOs : AppRoute
-    data object Connect : AppRoute
     data object Equalizer : AppRoute
     data object Replay : AppRoute
     data object History : AppRoute
@@ -66,15 +65,11 @@ sealed interface AppRoute {
         val seedSongs: List<Song> = emptyList(),
     ) : AppRoute
 
-    /** Dynamic auto-updating Smart Playlists page (P2). */
-    data class SmartPlaylists(
-        val initialKind: SmartPlaylistKind? = null,
-    ) : AppRoute
-
-    /** Natural-language Notava AI DJ flow & playlist studio. */
+    /** Unified Notava AI DJ & Smart Mixes hub. */
     data class AiDj(
         val initialPrompt: String? = null,
         val seedSong: Song? = null,
+        val initialSmartKind: SmartPlaylistKind? = null,
     ) : AppRoute
 }
 

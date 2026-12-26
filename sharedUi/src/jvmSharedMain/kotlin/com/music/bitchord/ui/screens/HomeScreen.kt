@@ -1168,7 +1168,7 @@ private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector
         MeshGradientBackground(
             palette = palette,
             trackKey = trackKey,
-            continuous = true,
+            animated = false,
             blurRadius = 24.dp,
         )
         Icon(
@@ -1210,7 +1210,7 @@ internal fun ShelfCard(
                     MeshGradientBackground(
                         palette = palette,
                         trackKey = "local:downloads",
-                        continuous = true,
+                        animated = false,
                         blurRadius = 24.dp,
                     )
                     Icon(

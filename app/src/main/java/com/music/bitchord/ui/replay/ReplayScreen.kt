@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -142,6 +143,8 @@ fun ReplayScreen(
         if (summary != null) landed = true
     }
 
+    var showMusicDna by rememberSaveable { mutableStateOf(false) }
+
     Box(modifier.fillMaxSize()) {
         MeshGradientBackground(palette = palette, trackKey = leadArtwork, animated = false)
         // The mesh is built to sit behind a player, where the only thing over it
@@ -182,7 +185,16 @@ fun ReplayScreen(
                         CircularProgressIndicator(color = textColor.copy(alpha = 0.6f))
                     }
                 }
-                summary == null || summary.isEmpty -> item("empty") { EmptyReplay(state.period, dark) }
+                summary == null || summary.isEmpty -> {
+                    item("empty") { EmptyReplay(state.period, dark) }
+                    item("music_dna_empty") {
+                        ReplayActionRow(
+                            androidx.compose.material.icons.Icons.Rounded.GraphicEq,
+                            stringResource(R.string.clip_discover_dna_title),
+                            dark,
+                        ) { showMusicDna = true }
+                    }
+                }
                 else -> {
                     item("cards") {
                         ReplayCardRow(
@@ -247,6 +259,13 @@ fun ReplayScreen(
                     }
 
                     item("habits") { Habits(summary, dark) }
+                    item("music_dna") {
+                        ReplayActionRow(
+                            androidx.compose.material.icons.Icons.Rounded.GraphicEq,
+                            stringResource(R.string.clip_discover_dna_title),
+                            dark,
+                        ) { showMusicDna = true }
+                    }
                     item("share") {
                         ReplayActionRow(
                             Icons.Rounded.IosShare,
@@ -259,6 +278,11 @@ fun ReplayScreen(
             }
         }
 
+        if (showMusicDna) {
+            com.music.bitchord.ui.clipdiscover.MusicDnaSheet(
+                onDismiss = { showMusicDna = false },
+            )
+        }
     }
 }
 

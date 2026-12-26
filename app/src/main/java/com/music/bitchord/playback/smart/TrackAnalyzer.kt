@@ -112,6 +112,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     /** The last thermal status the system reported; see [overheated]. */
     @Volatile private var thermalStatus = 0
 
+    /** Stored as Any to avoid referencing API 29 listener class in field signatures on API < 29. */
+    @Volatile private var thermalListener: Any? = null
+
     /**
      * Registered on first use rather than at construction, for the reason
      * [resolver] gives: there is no base context to ask for a service yet.
@@ -120,7 +123,9 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             context.getSystemService(PowerManager::class.java)?.let { power ->
                 noteThermal(power.currentThermalStatus)
-                power.addThermalStatusListener(Runnable::run) { noteThermal(it) }
+                val listener = PowerManager.OnThermalStatusChangedListener { noteThermal(it) }
+                power.addThermalStatusListener(Runnable::run, listener)
+                thermalListener = listener
             }
         }
     }
@@ -410,13 +415,14 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
         executor.execute {
             try {
-                // Efficient mode yields to decoding and playback rather than
-                // competing for a core. Thread count remains the speed knob.
+                // Both Efficient and Balanced modes yield to UI and audio
+                // decoding rather than competing for big cores; only explicit
+                // Performance mode requests default thread priority.
                 Process.setThreadPriority(
-                    if (AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.EFFICIENT) {
-                        Process.THREAD_PRIORITY_BACKGROUND
-                    } else {
+                    if (AppSettings.automixPerformanceMode.value == AutomixPerformanceMode.PERFORMANCE) {
                         Process.THREAD_PRIORITY_DEFAULT
+                    } else {
+                        Process.THREAD_PRIORITY_BACKGROUND
                     },
                 )
                 // [restoreOnce] queues onto this same single-threaded executor,
@@ -1551,6 +1557,14 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     }
 
     fun release() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            (thermalListener as? PowerManager.OnThermalStatusChangedListener)?.let { listener ->
+                runCatching {
+                    context.getSystemService(PowerManager::class.java)?.removeThermalStatusListener(listener)
+                }
+            }
+            thermalListener = null
+        }
         executor.shutdownNow()
         sourceResolutionScope.cancel()
         sourceAnalysisUris.clear()

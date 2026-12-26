@@ -2033,4 +2033,16 @@
     <string name="ai_lyric_switch_to_ai">Analisar com IA</string>
     <string name="ai_lyric_switch_to_genius">Nota Genius</string>
     <string name="ai_lyric_jump_to_line">Ir para a linha</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ e Mixes Inteligentes</string>
+    <string name="ai_dj_smart_mixes_subtitle">Fluxos de DJ por prompt e mixes locais instantâneos</string>
+    <string name="ai_dj_inspect_dna">Ver DNA</string>
+    <string name="player_section">Player</string>
+    <string name="lyrics">Letras</string>
+    <string name="settings_cat_playback">Áudio e reprodução</string>
+    <string name="settings_cat_appearance">Aparência e player</string>
+    <string name="settings_cat_lyrics_language">Letras e idioma</string>
+    <string name="settings_cat_content">Início e conteúdo</string>
+    <string name="settings_cat_library_storage">Downloads, local e armazenamento</string>
+    <string name="settings_cat_data_advanced">Dados, backup e avançado</string>
 </resources>

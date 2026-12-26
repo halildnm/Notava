@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.settings.MixBlend
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -348,10 +349,11 @@ class MixPulse internal constructor(private val blend: () -> MixBlend?) {
 @Composable
 fun rememberMixPulse(mixBlend: () -> MixBlend?, enabled: Boolean): MixPulse {
     val current by rememberUpdatedState(mixBlend)
+    val foreground = com.music.bitchord.ui.rememberIsForeground()
     val pulse = remember { MixPulse { current() } }
     val active = pulse.active
     val playing = pulse.playing
-    LaunchedEffect(active, playing, enabled) {
+    LaunchedEffect(active, playing, enabled, foreground) {
         launch {
             pulse.coverAnim.animateTo(
                 if (active) 1f else 0f,
@@ -362,11 +364,11 @@ fun rememberMixPulse(mixBlend: () -> MixBlend?, enabled: Boolean): MixPulse {
             // Paused mid-blend, the pulse settles to a steady bar rather than beating on
             // over silence — and the frame clock below gets to stop.
             pulse.depthAnim.animateTo(
-                if (active && playing && enabled) 1f else 0f,
+                if (active && playing && enabled && foreground) 1f else 0f,
                 tween(durationMillis = PULSE_FADE_MS, easing = FastOutSlowInEasing),
             )
         }
-        if (!enabled) return@LaunchedEffect
+        if (!enabled || !foreground) return@LaunchedEffect
         // The pulse's own beat clock. The blend publishes a beat anchor every fade tick, and
         // each one is re-derived from player positions that wobble by a few tens of ms — drawn
         // straight, that wobble is the pulse lurching. So this runs a free phase at the blend's
@@ -458,6 +460,22 @@ private const val LOADING_MIN_MS = 600L
  */
 @Composable
 private fun MixSheen(height: Dp, color: Color) {
+    val foreground = com.music.bitchord.ui.rememberIsForeground()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    if (!foreground || reduceAnimation) {
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(height),
+        ) {
+            drawRoundRect(
+                color = color.copy(alpha = color.alpha * 0.45f),
+                size = Size(size.width, size.height),
+                cornerRadius = CornerRadius(size.height / 2f),
+            )
+        }
+        return
+    }
     val transition = rememberInfiniteTransition(label = "mixSheen")
     val phase by transition.animateFloat(
         initialValue = -SHEEN_BAND_FRACTION,

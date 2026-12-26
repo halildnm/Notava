@@ -1934,4 +1934,16 @@
     <string name="ai_lyric_switch_to_ai">Phân tích bằng AI</string>
     <string name="ai_lyric_switch_to_genius">Chú thích Genius</string>
     <string name="ai_lyric_jump_to_line">Chuyển đến câu này</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ &amp; Mix thông minh</string>
+    <string name="ai_dj_smart_mixes_subtitle">Luồng DJ theo gợi ý &amp; mix cục bộ tức thì</string>
+    <string name="ai_dj_inspect_dna">Xem DNA</string>
+    <string name="player_section">Trình phát</string>
+    <string name="lyrics">Lời bài hát</string>
+    <string name="settings_cat_playback">Âm thanh &amp; Phát nhạc</string>
+    <string name="settings_cat_appearance">Giao diện &amp; Trình phát</string>
+    <string name="settings_cat_lyrics_language">Lời bài hát &amp; Ngôn ngữ</string>
+    <string name="settings_cat_content">Trang chủ &amp; Nội dung</string>
+    <string name="settings_cat_library_storage">Tải xuống, Cục bộ &amp; Lưu trữ</string>
+    <string name="settings_cat_data_advanced">Dữ liệu, Sao lưu &amp; Nâng cao</string>
 </resources>

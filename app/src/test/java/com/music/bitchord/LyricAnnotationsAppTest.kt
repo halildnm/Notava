@@ -3,14 +3,20 @@ package com.music.bitchord
 import com.music.bitchord.data.ai.CachedSongLyricAnnotations
 import com.music.bitchord.data.ai.GeminiAiClient
 import com.music.bitchord.data.ai.GeminiApiException
+import com.music.bitchord.data.ai.LyricAnnotationsCache
 import com.music.bitchord.data.ai.LyricAnnotationsCacheEngine
 import com.music.bitchord.data.ai.LyricAnnotationsCacheSnapshot
+import com.music.bitchord.data.ai.LyricAnnotationsRepository
 import com.music.bitchord.data.ai.projectForLines
+import com.music.bitchord.data.lyrics.GeniusAnnotationsFetch
+import com.music.bitchord.data.lyrics.GeniusAnnotationsResult
 import com.music.bitchord.data.lyrics.GeniusReferent
 import com.music.bitchord.data.lyrics.LyricAnnotation
 import com.music.bitchord.data.lyrics.LyricAnnotationMatcher
 import com.music.bitchord.data.lyrics.LyricAnnotationOrigin
 import com.music.bitchord.data.lyrics.LyricLine
+import com.music.bitchord.data.model.Song
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -184,5 +190,128 @@ class LyricAnnotationsAppTest {
         assertTrue(projectedShifted.hasGenius)
         assertFalse(projectedShifted.hasAi)
         assertEquals(setOf(2), projectedShifted.annotatedLineIndices())
+    }
+
+    @Test
+    fun `single-line AI annotations respect languageTag while staying compatible with legacy null tags`() {
+        val fp = LyricAnnotationMatcher.fingerprintLyrics(sampleLines)
+        val entry = CachedSongLyricAnnotations(
+            cacheKey = "lyrics_ann:lang_test",
+            lyricsFingerprint = fp,
+            updatedAtMs = 1_000L,
+            geniusChecked = true,
+            singleLineAnnotations = listOf(
+                LyricAnnotation(
+                    id = "single:tr:1",
+                    lineIndices = listOf(1),
+                    quote = "Gecenin içinden geçer bu tren",
+                    explanation = "Türkçe tek satır açıklaması.",
+                    origin = LyricAnnotationOrigin.GEMINI,
+                    translatable = false,
+                    singleLine = true,
+                    languageTag = "tr-TR",
+                ),
+                LyricAnnotation(
+                    id = "single:legacy:2",
+                    lineIndices = listOf(2),
+                    quote = "Pencereden akar eski zamanlar",
+                    explanation = "Legacy untagged note.",
+                    origin = LyricAnnotationOrigin.GEMINI,
+                    translatable = false,
+                    singleLine = true,
+                    languageTag = null,
+                ),
+            ),
+        )
+
+        val inTurkish = entry.projectForLines(sampleLines, "tr")
+        assertEquals(setOf(1, 2), inTurkish.annotatedLineIndices())
+
+        val inEnglish = entry.projectForLines(sampleLines, "en-US")
+        // Turkish-tagged line 1 is filtered out in English, while legacy untagged line 2 remains valid.
+        assertEquals(setOf(2), inEnglish.annotatedLineIndices())
+    }
+
+    @Test
+    fun `ensureGeniusLoaded does not negative-cache NetworkError and caches NotFound cleanly`() = runBlocking {
+        LyricAnnotationsCache.clear()
+        try {
+            val offlineSong = Song(
+                videoId = "vid_offline_retry",
+                title = "Gece Treni",
+                artist = "Test Artist",
+                thumbnailUrl = null,
+            )
+            var calls = 0
+            val first = LyricAnnotationsRepository.ensureGeniusLoadedWith(
+                song = offlineSong,
+                lines = sampleLines,
+                languageTag = "tr-TR",
+            ) { _, _ ->
+                calls++
+                GeniusAnnotationsFetch.NetworkError
+            }
+            assertFalse(first.geniusChecked)
+            assertFalse(first.hasGenius)
+            assertNull(LyricAnnotationsCache.get(LyricAnnotationsCacheEngine.trackKey(offlineSong)))
+
+            // Once back online, the next lookup must retry and persist the Genius notes.
+            val second = LyricAnnotationsRepository.ensureGeniusLoadedWith(
+                song = offlineSong,
+                lines = sampleLines,
+                languageTag = "tr-TR",
+            ) { _, _ ->
+                calls++
+                GeniusAnnotationsFetch.Found(
+                    GeniusAnnotationsResult(
+                        songId = 42L,
+                        songUrl = "https://genius.com/test",
+                        referents = listOf(
+                            GeniusReferent(
+                                id = 7L,
+                                fragment = "Gecenin icinden gecer bu tren",
+                                annotation = "Midnight train symbolizes passing years.",
+                                verified = true,
+                            ),
+                        ),
+                    ),
+                )
+            }
+            assertEquals(2, calls)
+            assertTrue(second.geniusChecked)
+            assertTrue(second.hasGenius)
+            assertEquals(setOf(1), second.annotatedLineIndices())
+
+            // A genuine NotFound response IS cached so Genius isn't repeatedly polled.
+            val missingSong = Song(
+                videoId = "vid_not_found_song",
+                title = "Obscure Demo",
+                artist = "Nobody",
+                thumbnailUrl = null,
+            )
+            var notFoundCalls = 0
+            val nf1 = LyricAnnotationsRepository.ensureGeniusLoadedWith(
+                song = missingSong,
+                lines = sampleLines,
+                languageTag = "en",
+            ) { _, _ ->
+                notFoundCalls++
+                GeniusAnnotationsFetch.NotFound
+            }
+            val nf2 = LyricAnnotationsRepository.ensureGeniusLoadedWith(
+                song = missingSong,
+                lines = sampleLines,
+                languageTag = "en",
+            ) { _, _ ->
+                notFoundCalls++
+                GeniusAnnotationsFetch.NotFound
+            }
+            assertEquals(1, notFoundCalls)
+            assertTrue(nf1.geniusChecked)
+            assertTrue(nf2.geniusChecked)
+            assertFalse(nf2.hasGenius)
+        } finally {
+            LyricAnnotationsCache.clear()
+        }
     }
 }

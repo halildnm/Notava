@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
-import com.music.bitchord.data.taste.CandidateSource
 import com.music.bitchord.data.taste.TasteBrain
 import com.music.bitchord.data.taste.TimeSlot
 import com.music.bitchord.ui.haptics.Haptic
@@ -278,37 +277,7 @@ fun MusicDnaSheet(
                 }
             }
 
-            // 4. Thompson Sampling Source Hit Rates (A7)
-            DnaCard(
-                title = stringResource(R.string.clip_discover_dna_sources),
-                icon = Icons.Rounded.QueueMusic,
-            ) {
-                val arms = remember(snapshot) {
-                    listOf(
-                        CandidateSource.YTM_MIX,
-                        CandidateSource.YTM_RADIO,
-                        CandidateSource.SIMILAR_ARTISTS_2HOP,
-                        CandidateSource.DEEZER_RELATED,
-                        CandidateSource.DEEP_CUTS,
-                        CandidateSource.PLAYLIST_RADIO,
-                        CandidateSource.TRENDING,
-                    ).map { src ->
-                        val arm = snapshot.banditArms[src]
-                        src to (arm?.mean() ?: 0.35)
-                    }.sortedByDescending { it.second }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    arms.forEach { (src, mean) ->
-                        DnaProgressRow(
-                            label = stringResource(sourceLabelRes(src)),
-                            fraction = mean.toFloat().coerceIn(0.08f, 1f),
-                            trailing = "${(mean * 100).roundToInt()}%",
-                        )
-                    }
-                }
-            }
-
-            // 5. Cached Playlist DNAs (A2)
+            // 4. Cached Playlist DNAs (A2)
             if (playlistDnas.isNotEmpty()) {
                 DnaCard(
                     title = stringResource(R.string.clip_discover_dna_playlists),
@@ -550,15 +519,4 @@ private fun timeSlotNameRes(slot: TimeSlot): Int = when (slot) {
     TimeSlot.DAY -> R.string.clip_discover_slot_day
     TimeSlot.EVENING -> R.string.clip_discover_slot_evening
     TimeSlot.NIGHT -> R.string.clip_discover_slot_night
-}
-
-private fun sourceLabelRes(source: CandidateSource): Int = when (source) {
-    CandidateSource.YTM_MIX -> R.string.clip_discover_src_mix
-    CandidateSource.YTM_RADIO -> R.string.clip_discover_src_radio
-    CandidateSource.SIMILAR_ARTISTS_2HOP -> R.string.clip_discover_src_two_hop
-    CandidateSource.DEEZER_RELATED -> R.string.clip_discover_src_deezer
-    CandidateSource.DEEP_CUTS -> R.string.clip_discover_src_deep_cuts
-    CandidateSource.PLAYLIST_RADIO -> R.string.clip_discover_src_playlist
-    CandidateSource.TRENDING -> R.string.clip_discover_src_trending
-    CandidateSource.MOOD_STATION -> R.string.clip_discover_src_mood
 }

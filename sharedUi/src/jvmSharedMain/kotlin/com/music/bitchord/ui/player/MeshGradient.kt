@@ -163,11 +163,12 @@ internal fun MeshGradientBackground(
 
     // Read in the draw lambda, not here: an Animatable read during draw
     // invalidates only the drawing, leaving composition out of the loop.
+    val foreground = com.music.bitchord.ui.rememberIsForeground()
     val phase = remember { Animatable(0f) }
-    LaunchedEffect(trackKey, reduceAnimation, continuous, animated, paused, mix, settled) {
+    LaunchedEffect(trackKey, reduceAnimation, continuous, animated, paused, foreground, mix, settled) {
         when {
             !animated || reduceAnimation -> phase.snapTo(0f)
-            paused || mix != null || settled -> Unit
+            paused || !foreground || mix != null || settled -> Unit
             // A full turn at a time, restarted rather than looped with an
             // infinite spec: the blobs' speeds are irrational multiples of each
             // other, so the pattern never repeats, and a linear phase keeps the

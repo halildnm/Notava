@@ -176,9 +176,6 @@ fun SongActionsMenu(
     onShare: (() -> Unit)? = null,
     /** Exports a 15-second vertical highlight video with synced lyrics (D2). */
     onShareHighlightVideo: (() -> Unit)? = null,
-    /** Opens favorite drop timestamp bookmarks & memory notes for this song (D3). */
-    onOpenBookmarks: (() -> Unit)? = null,
-    bookmarkCount: Int = 0,
     /** Opens the AI song summary sheet for this track. */
     onOpenAiSummary: (() -> Unit)? = null,
     /**
@@ -425,17 +422,8 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onOpenBookmarks != null || onShareHighlightVideo != null || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onShareHighlightVideo != null || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
             if (startsGroup()) IosMenuSeparator()
-            onOpenBookmarks?.let {
-                ActionRow(
-                    icon = SfIcons.Star,
-                    label = stringResource(R.string.track_bookmarks_action),
-                    value = bookmarkCount.takeIf { c -> c > 0 }?.toString(),
-                    accent = palette.accent,
-                    onClick = it,
-                )
-            }
             onShareHighlightVideo?.let {
                 ActionRow(
                     icon = SfIcons.Video,

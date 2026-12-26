@@ -346,6 +346,30 @@ class PrecisionAudioSink(
             timestampedInputTimeUs = presentationTimeUs
             framesEmittedForInput = 0L
         }
+        // Fast path: when input and output PCM encodings match, no Automix loop
+        // is armed/shifted, and every DSP stage is parked at unity, forward the
+        // buffer directly to the delegate without Float32 decode/encode copies.
+        if (inEncoding == outEncoding &&
+            outArm == null &&
+            inArm == null &&
+            !loopGenerating &&
+            delegateOffsetUs == 0L &&
+            dspChain.canBypass()
+        ) {
+            val remainingBefore = inputBuffer.remaining()
+            val consumed = delegate.handleBuffer(
+                inputBuffer,
+                presentationTimeUs,
+                encodedAccessUnitCount,
+            )
+            val consumedFrames = (remainingBefore - inputBuffer.remaining()) / bytesPerFrame
+            if (consumedFrames > 0) {
+                framesEmittedForInput += consumedFrames
+                val endUs = advanceTimestamp(presentationTimeUs, framesEmittedForInput)
+                if (endUs != C.TIME_UNSET) processedEndUs = endUs
+            }
+            return consumed
+        }
         while (inputBuffer.remaining() >= bytesPerFrame) {
             if (inArm != null) {
                 // Lining up with the deck, while this player is still silent:

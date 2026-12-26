@@ -35,7 +35,6 @@ import com.music.bitchord.playback.BoundedContextPersistence
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.AndroidStreamHooks
-import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
@@ -75,10 +74,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         PlayerPlatform.install(AndroidPlayerHost(this))
         com.music.bitchord.ui.screens.SpeedDialSetting.enabled = AppSettings.homeSpeedDial
         com.music.bitchord.ui.AppUi.install(com.music.bitchord.ui.AndroidAppUiHost)
-        // BitChord Connect: the desktop app on the same network finds this
-        // phone while the process is up. Keys are read lazily off disk here;
-        // the server itself starts on IO.
-        com.music.bitchord.connect.LanConnect.init(this)
         // The shared data layer (lyrics, the YouTube Music client) logs to
         // logcat on debug builds only, as the app's own DebugLog always has.
         if (BuildConfig.DEBUG) {
@@ -165,18 +160,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // rather than waiting for the first song it would mix.
         com.music.bitchord.playback.karaoke.KaraokeDevice.install(this)
         com.music.bitchord.playback.smart.AutomixModels.install(this)
-        // Restores the addon token, so the first search after a process restart
-        // doesn't have to attest the device again.
+        // Stores context only; encrypted Keystore prefs load lazily on first addon auth use.
         com.music.bitchord.data.sources.addon.AddonAuth.init(this)
-        // Before anything resolves a track: an addon with `checkValidLossless`
-        // is gated on this, and the gate reads "no" until it has looked.
-        com.music.bitchord.playback.audio.LosslessOutput.init(this)
-        // Restores a party this device is still a member of, so a process death
-        // mid-session is something the rest of the party never sees. The socket
-        // and the clock offset are not restored — both are re-established on
-        // the next connect, which is the only way to be sure they are current.
-        ListenTogether.init(this)
-        SearchHistory.init(this)
         LastPlayed.init(this)
         BoundedContextPersistence.init(this)
         com.music.bitchord.playback.PartyPersonalQueueStash.init(this)
@@ -184,19 +169,17 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // by [Song.toMediaItem], so it has to be open before the restart
         // snapshot below is turned back into queue items.
         OriginalVersion.init(this)
-        // What's already saved to Downloads, and the playlist sync that reads
-        // it. Both parsed on their own thread: [Downloads.init] decodes three
-        // JSON blobs whose size follows the size of someone's download library,
-        // and doing that between process start and the first frame is a cost
-        // that only grows with use.
-        //
-        // Started here rather than in [backgroundInit] because PlaylistSync
-        // reads a setting as well as the record, so it has to follow
-        // [AppSettings.init] above; joined below, so everything after startup —
-        // including the orphan reclamation, which treats the record as its list
-        // of live files — still sees a fully loaded one.
+        // Disk-heavy JSON/SQLite/Keystore opens run off the main thread in
+        // parallel with [backgroundInit], then join before onCreate returns so
+        // PlaylistSync and PlaybackService always see initialized stores.
         val recordInit = thread(name = "startup-records") {
             Downloads.init(this)
+            AudioCache.init(this)
+            SearchHistory.init(this)
+            com.music.bitchord.data.ai.AiKeyStore.init(this)
+            com.music.bitchord.data.ai.AiMusicReportRepository.init(this)
+            com.music.bitchord.data.ai.LyricAnnotationsCache.init(this)
+            com.music.bitchord.data.ai.dj.AiDjRepository.init(this)
         }
         // The device's own listening record. Opened here rather than in
         // PlaybackService because the Replay page reads it from the UI side and
@@ -207,16 +190,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // On-device recommendation profile: learns implicit skips, completions,
         // time-of-day taste, playlist DNAs, and source bandit rewards.
         TasteBrain.init(this)
-        // On-device favorite drop timestamps & memory notes per track (D3).
-        com.music.bitchord.data.bookmarks.TrackBookmarksStore.init(this)
-        // Optional encrypted AI provider config, AI report cache, and AI DJ history.
-        com.music.bitchord.data.ai.AiKeyStore.init(this)
-        com.music.bitchord.data.ai.AiMusicReportRepository.init(this)
-        com.music.bitchord.data.ai.LyricAnnotationsCache.init(this)
-        com.music.bitchord.data.ai.dj.AiDjRepository.init(this)
-        // One cache directory can only be opened once per process, and
-        // PlaybackService shares this one — so it's opened here, not there.
-        AudioCache.init(this)
         // The offscreen WebView that mints a Spotify access token from the
         // listener's own session cookie needs a Context, and nothing in the
         // suspend call chain that reaches it (a track's canvas lookup) has
@@ -246,14 +219,19 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         PlaylistSync.init(this)
         // Periodic background OTA update checks + Wi-Fi pre-download + notification relay.
         com.music.bitchord.data.AppUpdateNotifier.init(this)
-        // Before anything could run a scheduled backup: its worker reads the
-        // account and the schedule this loads.
-        com.music.bitchord.data.backup.DriveBackup.init(this)
+        // Google Drive backup only exists on Full builds; skip entirely in FOSS.
+        if (!BuildConfig.IS_FOSS) {
+            com.music.bitchord.data.backup.DriveBackup.init(this)
+        }
         // Initialize LastFM with saved settings if available
         initLastfm()
-        // The public "apps open right now" count; see Presence.
-        com.music.bitchord.data.presence.AndroidPresence.install(this)
         backgroundInit.join()
+        // Register wired/USB output callbacks now; only spin up the Bluetooth
+        // codec tracker eagerly when an installed source actually gates on it.
+        com.music.bitchord.playback.audio.LosslessOutput.init(
+            this,
+            startBluetoothTracker = SourceRegistry.configs.value.any { it.checkValidLossless },
+        )
         // Offline packages no record points at are reclaimed away from the
         // startup path: a save interrupted by process death, or a re-download
         // whose directory moved, leaves the whole package — segments, lyrics

@@ -566,6 +566,8 @@ internal fun LandscapeLyricsPane(
     picking: Boolean = false,
     /** The pick bar itself, drawn in place of the row below. */
     pickBar: @Composable () -> Unit = {},
+    /** Starts picking lyric lines to share as a card when non-null. */
+    onShareClick: (() -> Unit)? = null,
     romanizationToggle: @Composable () -> Unit,
     translationToggle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
@@ -624,7 +626,19 @@ internal fun LandscapeLyricsPane(
                 )
             }
             Box(Modifier.height(34.dp).widthIn(min = LYRICS_TOGGLE_SLOT), contentAlignment = Alignment.CenterEnd) {
-                translationToggle()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hasLyrics && onShareClick != null) {
+                        CircleGlyph(
+                            icon = BitChordIcons.Share,
+                            contentDescription = stringResource(Res.string.share),
+                            onClick = onShareClick,
+                            haptic = Haptic.Select,
+                            iconSize = 18.dp,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    translationToggle()
+                }
             }
         }
         }

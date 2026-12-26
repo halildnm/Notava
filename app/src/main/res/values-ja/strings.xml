@@ -1995,4 +1995,16 @@
     <string name="ai_lyric_switch_to_ai">AI で分析</string>
     <string name="ai_lyric_switch_to_genius">Genius 解説</string>
     <string name="ai_lyric_jump_to_line">この行へ移動</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ とスマートミックス</string>
+    <string name="ai_dj_smart_mixes_subtitle">プロンプトによるDJフローと即時ローカルミックス</string>
+    <string name="ai_dj_inspect_dna">DNAを見る</string>
+    <string name="player_section">プレーヤー</string>
+    <string name="lyrics">歌詞</string>
+    <string name="settings_cat_playback">オーディオと再生</string>
+    <string name="settings_cat_appearance">外観とプレーヤー</string>
+    <string name="settings_cat_lyrics_language">歌詞と言語</string>
+    <string name="settings_cat_content">ホームとコンテンツ</string>
+    <string name="settings_cat_library_storage">ダウンロード・ローカル・ストレージ</string>
+    <string name="settings_cat_data_advanced">データ・バックアップ・詳細</string>
 </resources>

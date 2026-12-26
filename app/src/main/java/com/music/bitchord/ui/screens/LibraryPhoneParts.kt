@@ -56,8 +56,8 @@ fun libraryLinks(): List<LibraryLink> {
     )
     return listOfNotNull(
         link(
-            stringResource(R.string.smart_playlists_title),
-            stringResource(R.string.smart_playlists_subtitle),
+            stringResource(R.string.ai_dj_smart_mixes_title),
+            stringResource(R.string.ai_dj_smart_mixes_subtitle),
             SMART_PLAYLISTS_BROWSE_ID,
             icon = Icons.Rounded.AutoAwesome,
         ),

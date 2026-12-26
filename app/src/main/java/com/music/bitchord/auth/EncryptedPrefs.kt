@@ -32,6 +32,12 @@ internal object EncryptedPrefs {
     /** One store per file per process; every failed open was a Keystore round trip. */
     private val opened = HashMap<String, SharedPreferences>()
 
+    /** Separate cache for encrypted-only stores so openSecure never shares a plaintext fallback. */
+    private val openedSecure = HashMap<String, SharedPreferences>()
+
+    /** Shared AES256_GCM MasterKey built once per process instead of per encrypted file open. */
+    private var cachedMasterKey: MasterKey? = null
+
     @Synchronized
     fun open(context: Context, name: String, plainName: String): SharedPreferences =
         opened.getOrPut(name) { resolve(context.applicationContext, name, plainName) }
@@ -41,8 +47,13 @@ internal object EncryptedPrefs {
      * fallback. Returns null when the Keystore/keyset cannot initialize or
      * read; callers must fail closed rather than write a plaintext copy.
      */
-    fun openSecure(context: Context, name: String): SharedPreferences? =
-        runCatching { create(context.applicationContext, name) }.getOrNull()
+    @Synchronized
+    fun openSecure(context: Context, name: String): SharedPreferences? {
+        openedSecure[name]?.let { return it }
+        return runCatching { create(context.applicationContext, name) }
+            .getOrNull()
+            ?.also { openedSecure[name] = it }
+    }
 
     private fun resolve(context: Context, name: String, plainName: String): SharedPreferences {
         val encrypted = try {
@@ -67,11 +78,18 @@ internal object EncryptedPrefs {
         return encrypted
     }
 
+    @Synchronized
+    private fun masterKey(context: Context): MasterKey =
+        cachedMasterKey ?: MasterKey.Builder(context.applicationContext)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+            .also { cachedMasterKey = it }
+
     private fun create(context: Context, name: String): SharedPreferences =
         EncryptedSharedPreferences.create(
             context,
             name,
-            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            masterKey(context),
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )

@@ -1,0 +1,5 @@
+Notava v1.3.0 — Optimization & Cleanup
+• Cooler & faster: fixed idle loops, paused Canvas/DSP bypass, single lyrics clock, 30fps phone Canvas cap & faster cold start.
+• Cleaner UX: unified AI DJ & Smart Mixes hub, Music DNA in Replay & AI DJ, 6 Settings categories & FOSS-clean rows.
+• Pruned bloat: removed Connect to PC server & TrackBookmarks; hid Listen Together & Discord.
+• QA & branding: landscape lyrics share, offline Genius retry & final Notava polish.

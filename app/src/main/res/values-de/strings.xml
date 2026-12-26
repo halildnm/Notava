@@ -2023,4 +2023,16 @@
     <string name="ai_lyric_switch_to_ai">Mit KI analysieren</string>
     <string name="ai_lyric_switch_to_genius">Genius-Notiz</string>
     <string name="ai_lyric_jump_to_line">Zur Zeile springen</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">KI-DJ &amp; Smart-Mixes</string>
+    <string name="ai_dj_smart_mixes_subtitle">Prompt-basierte DJ-Flows &amp; sofortige lokale Mixes</string>
+    <string name="ai_dj_inspect_dna">DNA ansehen</string>
+    <string name="player_section">Player</string>
+    <string name="lyrics">Songtexte</string>
+    <string name="settings_cat_playback">Audio &amp; Wiedergabe</string>
+    <string name="settings_cat_appearance">Darstellung &amp; Player</string>
+    <string name="settings_cat_lyrics_language">Songtexte &amp; Sprache</string>
+    <string name="settings_cat_content">Startseite &amp; Inhalte</string>
+    <string name="settings_cat_library_storage">Downloads, Lokal &amp; Speicher</string>
+    <string name="settings_cat_data_advanced">Daten, Backup &amp; Erweitert</string>
 </resources>

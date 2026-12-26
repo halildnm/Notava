@@ -59,6 +59,22 @@ class DspChain(
         loudness.onStreamBoundary()
     }
 
+    /**
+     * True when every DSP stage in the chain is completely inactive and would
+     * leave an audio block byte-identical, allowing [PrecisionAudioSink] to
+     * pass matching-format buffers straight to the delegate without Float32
+     * decode/encode copies.
+     */
+    fun canBypass(): Boolean {
+        if (karaoke.enabled || spatial.enabled || equalizer.isEnabled || equalizer.isShaping ||
+            transition.isFiltering || transition.isEchoing
+        ) {
+            return false
+        }
+        loudness.holdLimiter = false
+        return loudness.isBypassed()
+    }
+
     override fun process(block: AudioBlock) {
         if (block.frameCount == 0) return
 

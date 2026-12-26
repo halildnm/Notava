@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">بیت‌کورد</string>
+    <string name="app_name">نوتاوا</string>
     <string name="playback_channel_name">در حال پخش</string>
     <string name="download_channel_name">دانلودها</string>
     <string name="download_channel_description">آهنگ‌هایی که در پوشهٔ موسیقی شما ذخیره می‌شوند</string>
@@ -55,7 +55,7 @@
     <string name="automix_overview">نمای کلی اتومیکس</string>
     <string name="auto_liked">آهنگ‌های پسندیده</string>
     <string name="auto_login_title">در گوشی خود وارد یوتیوب شوید</string>
-    <string name="auto_login_subtitle">برای ورود، بیت‌کورد را روی گوشی خود باز کنید</string>
+    <string name="auto_login_subtitle">برای ورود، نوتاوا را روی گوشی خود باز کنید</string>
     <string name="auto_empty_recents_title">آهنگ اخیری وجود ندارد</string>
     <string name="auto_empty_recents_subtitle">آهنگ‌هایی که پخش می‌کنید اینجا ظاهر می‌شوند</string>
     <string name="auto_empty_playlists_title">لیست پخشی در دسترس نیست</string>
@@ -153,10 +153,10 @@
     <string name="dolby_atmos_open_failed">تنظیمات دالبی اتموس باز نشد</string>
     <string name="update_available">به‌روزرسانی موجود است: v%1$s</string>
     <string name="software_update">به‌روزرسانی نرم‌افزار</string>
-    <string name="update_available_body">نسخهٔ %1$s از بیت‌کورد برای دانلود آماده است.</string>
-    <string name="update_downloading_body">در حال دانلود بیت‌کورد %1$s…</string>
-    <string name="update_ready_body">نسخهٔ %1$s از بیت‌کورد آمادهٔ نصب است.</string>
-    <string name="update_failed_body">دانلود بیت‌کورد %1$s ناموفق بود.</string>
+    <string name="update_available_body">نسخهٔ %1$s از نوتاوا برای دانلود آماده است.</string>
+    <string name="update_downloading_body">در حال دانلود نوتاوا %1$s…</string>
+    <string name="update_ready_body">نسخهٔ %1$s از نوتاوا آمادهٔ نصب است.</string>
+    <string name="update_failed_body">دانلود نوتاوا %1$s ناموفق بود.</string>
     <string name="download_now">دانلود اکنون</string>
     <string name="install_now">نصب اکنون</string>
     <string name="later">بعداً</string>
@@ -174,7 +174,7 @@
     <string name="personalized_recommendations">دریافت پیشنهادهای شخصی‌سازی‌شده برای شما</string>
     <string name="play_next">پخش بعدی</string>
     <string name="queue">صف پخش</string>
-    <string name="source_unrecognised">بیت‌کورد نتوانست نوع این پیوند را تشخیص دهد</string>
+    <string name="source_unrecognised">نوتاوا نتوانست نوع این پیوند را تشخیص دهد</string>
     <string name="source_already_added">قبلاً به‌عنوان %1$s اضافه شده است</string>
     <string name="source_setup_required">برای تکمیل راه‌اندازی ضربه بزنید</string>
     <string name="source_skipped_by_quality">در %1$s استفاده نمی‌شود · کیفیت روی %2$s تنظیم شده است</string>
@@ -191,7 +191,7 @@
     <string name="widget_previous">قبلی</string>
     <string name="widget_artwork">تصویر آلبوم</string>
     <string name="widget_nothing_played">هنوز چیزی پخش نشده است</string>
-    <string name="widget_open_bitchord">باز کردن بیت‌کورد</string>
+    <string name="widget_open_bitchord">باز کردن نوتاوا</string>
     <string name="widget_preview_title">عنوان آهنگ</string>
     <string name="widget_preview_artist">هنرمند</string>
     <string name="widget_pill_label">در حال پخش ۴×۱</string>
@@ -226,7 +226,7 @@
     <string name="cancel_all">لغو همه</string>
     <string name="language">زبان</string>
     <string name="app_language">زبان برنامه</string>
-    <string name="app_language_description">زبان مورد استفادهٔ بیت‌کورد را انتخاب کنید.</string>
+    <string name="app_language_description">زبان مورد استفادهٔ نوتاوا را انتخاب کنید.</string>
     <string name="english">انگلیسی</string>
     <string name="spanish">اسپانیایی</string>
     <string name="french">فرانسوی</string>
@@ -301,7 +301,7 @@
     <string name="smart_version_alignment_subtitle">تحلیل شکل‌موج صدا برای تطبیق دقیق همان لحظهٔ پخش</string>
     <string name="equalizer">اکولایزر</string>
     <string name="equalizer_subtitle">تن صدا، هفت باند و توازن</string>
-    <string name="equalizer_footer">صدا را درون بیت‌کورد شکل می‌دهد، پیش از آنکه به سیستم برسد.</string>
+    <string name="equalizer_footer">صدا را درون نوتاوا شکل می‌دهد، پیش از آنکه به سیستم برسد.</string>
     <string name="equalizer_dynamic">پویا</string>
     <string name="equalizer_manual">دستی</string>
     <string name="equalizer_tone">تن صدا</string>
@@ -324,7 +324,7 @@
     <string name="equalizer_bitstream_footer">اکولایزر روی صدای رمزگشایی‌شده کار می‌کند. این قطعه به‌صورت بیت‌استریم برای رمزگشایی به دستگاه شما ارسال می‌شود، بنابراین نمونه‌ای برای فیلتر کردن وجود ندارد.</string>
     <string name="system_equalizer">اکولایزر سیستم</string>
     <string name="system_equalizer_subtitle">پنل اختصاصی دستگاه شما</string>
-    <string name="system_equalizer_footer">پس از اکولایزر بیت‌کورد روی کل نشست صوتی اجرا می‌شود. استفاده از هر دو، هر دو را اعمال می‌کند.</string>
+    <string name="system_equalizer_footer">پس از اکولایزر نوتاوا روی کل نشست صوتی اجرا می‌شود. استفاده از هر دو، هر دو را اعمال می‌کند.</string>
     <string name="eq_preset_flat">تخت</string>
     <string name="eq_preset_acoustic">آکوستیک</string>
     <string name="eq_preset_bass_boost">تقویت بیس</string>
@@ -433,10 +433,10 @@
     <string name="beta">آزمایشی</string>
     <string name="refresh_rate">نرخ نوسازی</string>
     <string name="high_performance_before_enabling">پیش از فعال‌سازی</string>
-    <string name="high_performance_battery_warning">ابتدا مصرف باتری بیت‌کورد را روی «نامحدود» (Unrestricted) قرار دهید. نرخ نوسازی بالاتر باتری، پردازنده و GPU بیشتری مصرف می‌کند و ممکن است دستگاه را گرم کند.</string>
+    <string name="high_performance_battery_warning">ابتدا مصرف باتری نوتاوا را روی «نامحدود» (Unrestricted) قرار دهید. نرخ نوسازی بالاتر باتری، پردازنده و GPU بیشتری مصرف می‌کند و ممکن است دستگاه را گرم کند.</string>
     <string name="open_battery_settings">باز کردن تنظیمات باتری</string>
     <string name="enable_high_performance_title">حالت عملکرد بالا فعال شود؟</string>
-    <string name="enable_high_performance_confirmation">تنها در صورتی فعال کنید که مصرف باتری بیت‌کورد روی «نامحدود» تنظیم شده باشد. اندروید همچنان ممکن است هنگام داغ شدن یا کمبود شارژ، نرخ نوسازی را محدود کند.</string>
+    <string name="enable_high_performance_confirmation">تنها در صورتی فعال کنید که مصرف باتری نوتاوا روی «نامحدود» تنظیم شده باشد. اندروید همچنان ممکن است هنگام داغ شدن یا کمبود شارژ، نرخ نوسازی را محدود کند.</string>
     <string name="enable">فعال کردن</string>
     <string name="not_yet">فعلاً نه</string>
     <string name="activity">فعالیت</string>
@@ -447,7 +447,7 @@
     <string name="activity_playing">در حال پخش</string>
     <string name="activity_watching">در حال تماشا</string>
     <string name="add_addon">افزودن یک افزونه</string>
-    <string name="add_addon_detail">بیت‌کورد را به سرور افزونه‌ای که میزبانی می‌کنید یا پیوندش را دارید متصل کنید</string>
+    <string name="add_addon_detail">نوتاوا را به سرور افزونه‌ای که میزبانی می‌کنید یا پیوندش را دارید متصل کنید</string>
     <string name="add_to_queue">افزودن به صف پخش</string>
     <string name="after_this_song">بعد از این آهنگ</string>
     <string name="always_on">همیشه روشن</string>
@@ -479,7 +479,7 @@
     <string name="discord_presence_footer">کارت با تغییر قطعه، موقعیت یا وضعیت پخش به‌روزرسانی می‌شود و با توقف پخش پاک می‌شود.</string>
     <string name="discord_show_audio_quality">نمایش کیفیت صدا</string>
     <string name="discord_show_audio_quality_subtitle">نمایش مشخصات های‌رز، بدون افت کیفیت و دالبی روی کارت وضعیت</string>
-    <string name="discord_sign_in_footer">ورود به صفحهٔ لاگین دیسکورد منتقل می‌شود. هیچ اطلاعاتی در بیت‌کورد تایپ نمی‌شود.</string>
+    <string name="discord_sign_in_footer">ورود به صفحهٔ لاگین دیسکورد منتقل می‌شود. هیچ اطلاعاتی در نوتاوا تایپ نمی‌شود.</string>
     <string name="discord_token">توکن دیسکورد</string>
     <string name="discord_token_description">توکن حساب دیسکورد خود را جای‌گذاری کنید. به‌صورت رمزنگاری‌شده روی این دستگاه می‌ماند و فقط به دیسکورد ارسال می‌شود.</string>
     <string name="discord_token_rejected">دیسکورد این توکن را نپذیرفت.</string>
@@ -634,7 +634,7 @@
     <string name="integrate_spotify_canvas">راه‌اندازی بوم اسپاتیفای</string>
     <string name="lastfm_login">ورود به لست‌اف‌ام</string>
     <string name="lastfm_login_description">برای فعال‌سازی اسکرابل با حساب لست‌اف‌ام خود وارد شوید.</string>
-    <string name="lastfm_waiting_for_approval">در صفحهٔ لست‌اف‌ام به بیت‌کورد اجازه دهید، سپس به اینجا برگردید. این مرحله به‌طور خودکار تمام می‌شود.</string>
+    <string name="lastfm_waiting_for_approval">در صفحهٔ لست‌اف‌ام به نوتاوا اجازه دهید، سپس به اینجا برگردید. این مرحله به‌طور خودکار تمام می‌شود.</string>
     <string name="lastfm_continue_in_browser">ادامه به لست‌اف‌ام</string>
     <string name="lastfm_open_again">باز کردن دوبارهٔ لست‌اف‌ام</string>
     <string name="lastfm_sign_in_expired">مهلت آن ورود منقضی شد. برای تلاش مجدد روی «ادامه به لست‌اف‌ام» ضربه بزنید.</string>
@@ -652,7 +652,7 @@
     <string name="max_delay_subtitle">حداکثر تاخیر اسکرابل به ثانیه</string>
     <string name="min_song_duration">حداقل مدت آهنگ</string>
     <string name="min_song_duration_subtitle">آهنگ‌های کوتاه‌تر اسکرابل نمی‌شوند</string>
-    <string name="addon_url_description">نشانی افزونه را جای‌گذاری کنید — چه نشانی ریشه و چه manifest.json آن. بیت‌کورد قابلیت‌های جست‌وجو و پخش آن را می‌خواند و قطعات را از طریق HTTP ساده درخواست می‌کند.</string>
+    <string name="addon_url_description">نشانی افزونه را جای‌گذاری کنید — چه نشانی ریشه و چه manifest.json آن. نوتاوا قابلیت‌های جست‌وجو و پخش آن را می‌خواند و قطعات را از طریق HTTP ساده درخواست می‌کند.</string>
     <string name="monthly_listeners">%1$s شنوندهٔ ماهانه</string>
     <string name="name">نام</string>
     <string name="no_playlists_yet">هنوز لیست پخشی نیست. از ردیف بالا برای ساخت یکی استفاده کنید.</string>
@@ -719,7 +719,7 @@
     <string name="sleep_timer_fade_out">محو تدریجی صدا پیش از توقف</string>
     <string name="sleep_timer_fade_out_subtitle">در ۳۰ ثانیهٔ پایانی صدا را به‌تدریج کم می‌کند</string>
     <string name="sources_no_lossless">هیچ منبع فعالی نمی‌تواند صدای بدون افت کیفیت ارائه دهد. برای پخش فایل‌های بدون افت کیفیت بدون تبدیل، یک افزونه اضافه کنید.</string>
-    <string name="sources_order_footer">اگر منبعی قطعه‌ای را نداشته باشد یا در دسترس نباشد، بیت‌کورد منبع بعدی را امتحان می‌کند. منابع بالاتر از یوتیوب در صورت ارائهٔ نسخهٔ بهتر، می‌توانند جایگزین آن شوند.</string>
+    <string name="sources_order_footer">اگر منبعی قطعه‌ای را نداشته باشد یا در دسترس نباشد، نوتاوا منبع بعدی را امتحان می‌کند. منابع بالاتر از یوتیوب در صورت ارائهٔ نسخهٔ بهتر، می‌توانند جایگزین آن شوند.</string>
     <string name="sources_order_header">منابع، به این ترتیب بررسی می‌شوند</string>
     <string name="sources_quality_capped">این اتصال پایین‌تر از کیفیت بالا تنظیم شده است، بنابراین پخش‌های آنلاین برای تطابق با این محدودیت تبدیل می‌شوند. دانلودها تحت تاثیر قرار نمی‌گیرند.</string>
     <string name="jiosaavn_mismatch_warning">ممکن است با نسخهٔ اشتباه یک آهنگ تطبیق یابد. با مسئولیت خودتان فعال کنید.</string>
@@ -767,7 +767,7 @@
     <string name="biggest_day_note">پرشنودترین روز شما %1$s با %2$s گوش دادن بود.</string>
     <string name="close_replay">بستن بازپخش</string>
     <string name="couldnt_draw_picture">ساخت تصویر ممکن نشد</string>
-    <string name="default_replay_holder">شنوندهٔ بیت‌کورد</string>
+    <string name="default_replay_holder">شنوندهٔ نوتاوا</string>
     <string name="different_albums">آلبوم‌های مختلف</string>
     <string name="genres_pending">سبک‌ها با رشد تاریخچهٔ شنیداری شما ظاهر می‌شوند</string>
     <string name="hour_am">%1$d ق.ظ</string>
@@ -783,7 +783,7 @@
     <string name="lyrics_share_image">تصویر</string>
     <string name="lyrics_share_saving">در حال ذخیره…</string>
     <string name="lyrics_share_gradient">گرادیان</string>
-    <string name="lyrics_share_show_logo">نمایش لوگوی بیت‌کورد</string>
+    <string name="lyrics_share_show_logo">نمایش لوگوی نوتاوا</string>
     <string name="listening_shape">الگوی شنیداری شما</string>
     <string name="member_since">عضویت از</string>
     <string name="member_since_value">عضویت از %1$s</string>
@@ -805,7 +805,7 @@
     <string name="replay_artist_focus">یک هنرمند</string>
     <string name="replay_artist_start">در طول این ماه، </string>
     <string name="replay_artist_start_week">این هفته، </string>
-    <string name="replay_empty_description">کمی بیشتر گوش دهید تا بیت‌کورد تاریخچهٔ شما را به یک بازپخش تبدیل کند.</string>
+    <string name="replay_empty_description">کمی بیشتر گوش دهید تا نوتاوا تاریخچهٔ شما را به یک بازپخش تبدیل کند.</string>
     <string name="replay_genre_end"> صدای شما را شکل دادند.</string>
     <string name="replay_genre_focus">سبک‌های شما</string>
     <string name="replay_genre_start">در کنار هم، </string>
@@ -878,7 +878,7 @@
     <string name="webdav_subtitle">موسیقی روی سرور شما</string>
     <string name="webdav_not_configured">در بخش منابع یک سرور متصل کنید</string>
     <string name="webdav_empty">فایل صوتی روی سرور وب‌داو پیدا نشد. نشانی را در تنظیمات بررسی کنید.</string>
-    <string name="webdav_description">بیت‌کورد را به یک پوشهٔ موسیقی وب‌داو متصل کنید — پوشهٔ نکست‌کلود موزیک یا هر سروری که از وب‌داو پشتیبانی می‌کند.</string>
+    <string name="webdav_description">نوتاوا را به یک پوشهٔ موسیقی وب‌داو متصل کنید — پوشهٔ نکست‌کلود موزیک یا هر سروری که از وب‌داو پشتیبانی می‌کند.</string>
     <string name="webdav_server_url">نشانی سرور</string>
     <string name="webdav_server_url_hint">https://cloud.example.com/remote.php/dav/files/user/Music</string>
     <string name="webdav_disconnect">قطع اتصال</string>
@@ -895,7 +895,7 @@
     <string name="smb_subtitle">موسیقی روی اشتراک‌گذاری فایل</string>
     <string name="smb_not_configured">در بخش منابع یک اشتراک‌گذاری متصل کنید</string>
     <string name="smb_empty">فایل صوتی در اشتراک‌گذاری SMB پیدا نشد. سرور را در بخش منابع بررسی کنید.</string>
-    <string name="smb_description">بیت‌کورد را به یک پوشهٔ موسیقی اشتراکی متصل کنید — یک NAS یا اشتراک‌گذاری ویندوزی با SMB.</string>
+    <string name="smb_description">نوتاوا را به یک پوشهٔ موسیقی اشتراکی متصل کنید — یک NAS یا اشتراک‌گذاری ویندوزی با SMB.</string>
     <string name="smb_server_hint">nas.local یا 192.168.1.10:4445</string>
     <string name="smb_share_hint">نام اشتراک‌گذاری، مثلاً Music</string>
     <string name="smb_folder_hint">پوشه درون اشتراک‌گذاری، مثلاً media/music (اختیاری)</string>
@@ -953,7 +953,7 @@
     </plurals>
     <string name="no_local_albums">هنوز چیزی در اینجا متعلق به یک آلبوم یا لیست پخش نیست. یک آلبوم یا لیست پخش کامل را دانلود کنید تا اینجا نمایش داده شود.</string>
     <string name="play_your_replay">پخش بازپخش شما</string>
-    <string name="counted_on_device_with_bitchord">محاسبه‌شده روی این دستگاه با بیت‌کورد</string>
+    <string name="counted_on_device_with_bitchord">محاسبه‌شده روی این دستگاه با نوتاوا</string>
     <string name="this_month">این ماه</string>
     <string name="replay_this_week">این هفته</string>
     <string name="replay_period_weekly">هفتگی</string>
@@ -1024,7 +1024,7 @@
     <string name="listen_together_code">کد دورهمی</string>
     <string name="listen_together_code_footer">آن را بخوانید یا بفرستید. از حروف O و I استفاده نمی‌شود، پس O همیشه صفر است.</string>
     <string name="copy_code">کپی کردن کد</string>
-    <string name="listen_together_share_text">با من در بیت‌کورد گوش بده — کد دورهمی: %1$s</string>
+    <string name="listen_together_share_text">با من در نوتاوا گوش بده — کد دورهمی: %1$s</string>
     <string name="listen_together_now_playing">در حال پخش</string>
     <string name="listen_together_nothing_playing">هنوز چیزی پخش نمی‌شود</string>
     <string name="listen_together_listening">در حال گوش دادن · %1$d از %2$d</string>
@@ -1055,7 +1055,7 @@
     <string name="listen_together_leave">ترک دورهمی</string>
     <string name="auto_party_leave_confirm">برای خروج دوباره ضربه بزنید</string>
     <string name="auto_local_permission_title">اجازهٔ دسترسی به موسیقی روی گوشی را بدهید</string>
-    <string name="auto_local_permission_subtitle">برای دادن دسترسی، بیت‌کورد را روی گوشی خود باز کنید</string>
+    <string name="auto_local_permission_subtitle">برای دادن دسترسی، نوتاوا را روی گوشی خود باز کنید</string>
     <string name="auto_party_ended">دورهمی به پایان رسید</string>
     <string name="listen_together_leave_subtitle">دیگران به گوش دادن ادامه می‌دهند</string>
     <string name="listen_together_reconnecting">در حال اتصال مجدد…</string>
@@ -1065,7 +1065,7 @@
     <string name="listen_together_custom_server_dialog_message">این دورهمی روی یک سرور خارجی میزبانی می‌شود:\n\n%1$s\n\nآیا می‌خواهید سرور دورهمی خود را تغییر دهید و به دورهمی %2$s بپیوندید؟</string>
     <string name="listen_together_custom_server_switch_and_join">تغییر و پیوستن</string>
     <string name="listen_together_official_server_dialog_title">تغییر به سرور رسمی؟</string>
-    <string name="listen_together_official_server_dialog_message">این دورهمی روی سرور رسمی بیت‌کورد میزبانی می‌شود.\n\nآیا می‌خواهید به سرور رسمی برگردید و به دورهمی %1$s بپیوندید؟</string>
+    <string name="listen_together_official_server_dialog_message">این دورهمی روی سرور رسمی نوتاوا میزبانی می‌شود.\n\nآیا می‌خواهید به سرور رسمی برگردید و به دورهمی %1$s بپیوندید؟</string>
     <string name="listen_together_switch_failed_stayed_in_party">پیوستن به دورهمی ممکن نشد: %1$s. در دورهمی %2$s باقی ماندید.</string>
     <string name="listen_together_switch_failed">پیوستن به دورهمی ممکن نشد: %1$s.</string>
     <string name="listen_together_ping">%1$d میلی‌ثانیه</string>
@@ -1099,8 +1099,8 @@
     <string name="prefer_usb_dac">اولویت با USB DAC</string>
     <string name="bit_perfect_output">خروجی بیت‌پرفکت</string>
     <string name="bit_perfect_bypassed_footer">خروجی بیت‌پرفکت آماده است، بنابراین تنظیمات کم‌رنگ‌شده دور زده می‌شوند و نسخه‌های دالبی اتموس درخواست نمی‌شوند. با قطع شدن DAC یا خاموش کردن این حالت، دوباره فعال می‌شوند.</string>
-    <string name="bit_perfect_sheet_warning">قطعه را بدون تغییر به DAC می‌فرستد. اکولایزر، یکسان‌سازی بلندی صدا، محو تدریجی، اتومیکس، سرعت پخش و ولوم بیت‌کورد دور زده می‌شوند.</string>
-    <string name="bit_perfect_mode_off_subtitle">صدا از میکسر اندروید و جلوه‌های بیت‌کورد عبور می‌کند.</string>
+    <string name="bit_perfect_sheet_warning">قطعه را بدون تغییر به DAC می‌فرستد. اکولایزر، یکسان‌سازی بلندی صدا، محو تدریجی، اتومیکس، سرعت پخش و ولوم نوتاوا دور زده می‌شوند.</string>
+    <string name="bit_perfect_mode_off_subtitle">صدا از میکسر اندروید و جلوه‌های نوتاوا عبور می‌کند.</string>
     <string name="bit_perfect_mode_usb_android">USB DAC</string>
     <string name="bit_perfect_mode_usb_android_subtitle">اندروید ۱۴ بدون میکس یا بازنمونه‌برداری، DAC را با نرخ و عمق بیت خود هر قطعه باز می‌کند.</string>
     <string name="bit_perfect_requires_android_14">نیازمند اندروید 14 یا جدیدتر است</string>
@@ -1108,13 +1108,13 @@
     <string name="bit_perfect_mode_dap_exclusive_subtitle">برای پخش‌کننده‌های موسیقی دارای DAC اختصاصی. خروجی هدفون یا لاین را به‌طور انحصاری با نرخ خود هر قطعه باز می‌کند. همهٔ دستگاه‌ها حالت انحصاری را ارائه نمی‌دهند.</string>
     <string name="bit_perfect_requires_android_8_1">نیازمند اندروید 8.1 یا جدیدتر است</string>
     <string name="bit_perfect_mode_usb_direct">USB DAC (درایور مستقیم)</string>
-    <string name="bit_perfect_mode_usb_direct_subtitle">بیت‌کورد در هر نسخهٔ اندرویدی مستقیماً DAC را هدایت می‌کند و ولوم را روی خود DAC تنظیم می‌کند. مجوز USB درخواست می‌کند. ممکن است بسیار بلندتر از خروجی عادی باشد.</string>
+    <string name="bit_perfect_mode_usb_direct_subtitle">نوتاوا در هر نسخهٔ اندرویدی مستقیماً DAC را هدایت می‌کند و ولوم را روی خود DAC تنظیم می‌کند. مجوز USB درخواست می‌کند. ممکن است بسیار بلندتر از خروجی عادی باشد.</string>
     <string name="dac_volume">ولوم DAC</string>
     <string name="dac_volume_subtitle">روی خود DAC تنظیم می‌شود؛ مقیاس موسیقی تغییر نمی‌کند</string>
     <string name="usb_allow_fixed_volume">اجازه به DACهای بدون کنترل صدا</string>
     <string name="usb_allow_fixed_volume_subtitle">در غیر این صورت چنین DACی از طریق خروجی عادی پخش می‌شود</string>
     <string name="usb_allow_fixed_volume_confirm_title">پخش با حداکثر شدت صدا؟</string>
-    <string name="usb_allow_fixed_volume_confirm_message">بیت‌کورد نمی‌تواند صدای این نوع DAC را تنظیم کند، بنابراین با حداکثر مقیاس پخش می‌شود و فقط پیچ صدای خود DAC (در صورت وجود) بلندی را کنترل می‌کند. این وضعیت با هدفون‌های حساس می‌تواند به‌طور خطرناکی بلند باشد.</string>
+    <string name="usb_allow_fixed_volume_confirm_message">نوتاوا نمی‌تواند صدای این نوع DAC را تنظیم کند، بنابراین با حداکثر مقیاس پخش می‌شود و فقط پیچ صدای خود DAC (در صورت وجود) بلندی را کنترل می‌کند. این وضعیت با هدفون‌های حساس می‌تواند به‌طور خطرناکی بلند باشد.</string>
     <string name="convert_for_limited_dac">تبدیل برای DACهای با مشخصات پایین‌تر</string>
     <string name="convert_for_limited_dac_subtitle">قطعات بالاتر از حد توان DAC شما را به بالاترین فرمت قابل پشتیبانی آن تبدیل می‌کند. شروع پخش ممکن است کمی بیشتر طول بکشد و کاملاً بیت‌پرفکت نخواهد بود.</string>
     <string name="bit_perfect_confirm_title">خروجی بیت‌پرفکت روشن شود؟</string>
@@ -1234,7 +1234,7 @@
     <string name="saved_on_this_device">ذخیره‌شده روی این دستگاه</string>
     <string name="spotify_import_empty_playlist">آهنگی در این لیست پخش نیست</string>
     <string name="spotify_library_subtitle">لیست‌های پخش اسپاتیفای شما</string>
-    <string name="onboarding_title">میلیون‌ها آهنگ، در بیت‌کورد گوش دهید</string>
+    <string name="onboarding_title">میلیون‌ها آهنگ، در نوتاوا گوش دهید</string>
     <string name="onboarding_name_prompt">شما را چه صدا بزنیم؟</string>
     <string name="onboarding_name_hint">نام شما</string>
     <string name="onboarding_name_footer">دوستانتان هنگام «گوش دادن هم‌زمان» این نام را می‌بینند. بعداً می‌توانید آن را در تنظیمات تغییر دهید.</string>
@@ -1253,7 +1253,7 @@
     <string name="song_info_unavailable">در دسترس نیست</string>
     <string name="song_info_error">بارگذاری برخی اطلاعات ممکن نشد.</string>
     <string name="song_info_retry">تلاش مجدد</string>
-    <string name="wear_os_section">بیت‌کورد برای ویر اواس</string>
+    <string name="wear_os_section">نوتاوا برای ویر اواس</string>
     <string name="wear_os_page_title">ویر اواس</string>
     <string name="wear_os_your_watches">ساعت‌های شما</string>
     <string name="wear_os_value_none">بدون ساعت</string>
@@ -1263,7 +1263,7 @@
     <string name="wear_os_no_watch">ساعتی متصل نیست</string>
     <string name="wear_os_no_watch_subtitle">ابتدا یک ساعت ویر اواس را در برنامهٔ همراهش با این گوشی جفت کنید.</string>
     <string name="wear_os_checking">در حال بررسی…</string>
-    <string name="wear_os_not_installed">بیت‌کورد روی این ساعت نصب نیست</string>
+    <string name="wear_os_not_installed">نوتاوا روی این ساعت نصب نیست</string>
     <string name="wear_os_up_to_date">به‌روز · %1$s</string>
     <string name="wear_os_update_available">به‌روزرسانی موجود است</string>
     <string name="wear_os_unknown">نصب‌شده · بررسی نسخه ممکن نشد</string>
@@ -1280,7 +1280,7 @@
     <string name="wear_os_searching">در حال جست‌وجوی ساعت شما در وای‌فای…</string>
     <string name="wear_os_found">ساعت شما پیدا شد</string>
     <string name="wear_os_pairing">در حال جفت‌سازی…</string>
-    <string name="wear_os_installing">در حال نصب بیت‌کورد روی ساعت…</string>
+    <string name="wear_os_installing">در حال نصب نوتاوا روی ساعت…</string>
     <string name="wear_os_installed">نصب شد. اکنون می‌توانید اشکال‌زدایی بی‌سیم را خاموش کنید.</string>
     <string name="wear_os_failed">انجام نشد (%1$s). کد را بررسی کرده و دوباره تلاش کنید.</string>
     <string name="wear_os_unsupported">نصب روی ساعت نیازمند اندروید 11 یا جدیدتر روی این گوشی است.</string>
@@ -1362,7 +1362,7 @@
     <string name="replay_year_open">باز کردن بازپخش %1$s شما</string>
     <string name="replay_year_building">در حال ساخت سال شما…</string>
     <string name="replay_year_opener_start">سال</string>
-    <string name="replay_year_opener_end">شما در بیت‌کورد</string>
+    <string name="replay_year_opener_end">شما در نوتاوا</string>
     <string name="replay_year_opener_detail">بیایید نگاهی به آنچه پخش کردید بیندازیم.</string>
     <string name="replay_year_minutes_start">امسال شما گوش دادید به</string>
     <plurals name="replay_year_minutes_word">
@@ -1420,12 +1420,12 @@
     <string name="replay_year_unmute">صدادار کردن داستان</string>
     <string name="network">شبکه</string>
     <string name="proxy">پراکسی</string>
-    <string name="proxy_subtitle">ترافیک بیت‌کورد را از طریق پراکسی HTTP، HTTPS یا SOCKS5 هدایت کنید.</string>
+    <string name="proxy_subtitle">ترافیک نوتاوا را از طریق پراکسی HTTP، HTTPS یا SOCKS5 هدایت کنید.</string>
     <string name="proxy_off">خاموش — استفاده از اتصال مستقیم</string>
     <string name="proxy_not_configured">فعال، اما نشانی تنظیمی وجود ندارد</string>
     <string name="proxy_on">روشن</string>
     <string name="proxy_enable">استفاده از پراکسی</string>
-    <string name="proxy_enable_subtitle">درخواست‌های شبکهٔ بیت‌کورد را از طریق پراکسی زیر ارسال می‌کند.</string>
+    <string name="proxy_enable_subtitle">درخواست‌های شبکهٔ نوتاوا را از طریق پراکسی زیر ارسال می‌کند.</string>
     <string name="proxy_protocol">پروتکل</string>
     <string name="proxy_host">میزبان</string>
     <string name="proxy_host_hint">proxy.example.com یا 192.0.2.10</string>
@@ -1792,4 +1792,16 @@
     <string name="ai_lyric_switch_to_ai">تحلیل با هوش مصنوعی</string>
     <string name="ai_lyric_switch_to_genius">یادداشت Genius</string>
     <string name="ai_lyric_jump_to_line">رفتن به این خط</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">دی‌جی هوشمند و میکس‌های خودکار</string>
+    <string name="ai_dj_smart_mixes_subtitle">جریان‌های دی‌جی با دستور و میکس‌های محلی فوری</string>
+    <string name="ai_dj_inspect_dna">مشاهده DNA</string>
+    <string name="player_section">پخش‌کننده</string>
+    <string name="lyrics">متن ترانه</string>
+    <string name="settings_cat_playback">صدا و پخش</string>
+    <string name="settings_cat_appearance">ظاهر و پخش‌کننده</string>
+    <string name="settings_cat_lyrics_language">متن ترانه و زبان</string>
+    <string name="settings_cat_content">صفحه اصلی و محتوا</string>
+    <string name="settings_cat_library_storage">دانلودها، محلی و حافظه</string>
+    <string name="settings_cat_data_advanced">داده‌ها، پشتیبان و پیشرفته</string>
 </resources>

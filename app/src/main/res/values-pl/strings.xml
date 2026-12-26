@@ -2075,4 +2075,16 @@
     <string name="ai_lyric_switch_to_ai">Analizuj z AI</string>
     <string name="ai_lyric_switch_to_genius">Notatka Genius</string>
     <string name="ai_lyric_jump_to_line">Skocz do wersu</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ i Inteligentne Miksy</string>
+    <string name="ai_dj_smart_mixes_subtitle">Sety DJ z promptów i natychmiastowe lokalne miksy</string>
+    <string name="ai_dj_inspect_dna">Zobacz DNA</string>
+    <string name="player_section">Odtwarzacz</string>
+    <string name="lyrics">Teksty</string>
+    <string name="settings_cat_playback">Dźwięk i odtwarzanie</string>
+    <string name="settings_cat_appearance">Wygląd i odtwarzacz</string>
+    <string name="settings_cat_lyrics_language">Teksty i język</string>
+    <string name="settings_cat_content">Ekran główny i treści</string>
+    <string name="settings_cat_library_storage">Pobrane, lokalne i pamięć</string>
+    <string name="settings_cat_data_advanced">Dane, kopia i zaawansowane</string>
 </resources>

@@ -33,8 +33,6 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UserPlaylist
 import com.music.bitchord.data.playlist.SmartPlaylistKind
-import com.music.bitchord.ui.bookmarks.TrackBookmarkSheet
-import com.music.bitchord.ui.bookmarks.TrackBookmarkTarget
 import com.music.bitchord.ui.player.AndroidLyricsShareSheet
 import com.music.bitchord.ui.player.HighlightShareBuilder
 import com.music.bitchord.ui.player.LyricsShareRequest
@@ -55,24 +53,19 @@ data class HighlightShareTarget(
  * Hosts:
  * - QuickDiscoverWidget deep links (D4)
  * - PlaylistStudioSheet (P1, P3, P4)
- * - TrackBookmarkSheet (D3)
  * - 15-second Highlight Video Share sheet (D2)
  */
 @Composable
 fun SmartOverlaysHost(
     hazeState: HazeState,
     studioTarget: PlaylistStudioTarget?,
-    bookmarkTarget: TrackBookmarkTarget?,
     highlightShareTarget: HighlightShareTarget?,
     onDismissStudio: () -> Unit,
-    onDismissBookmark: () -> Unit,
     onDismissHighlightShare: () -> Unit,
-    onOpenHighlightShare: (HighlightShareTarget) -> Unit,
     onSaveDjOrder: (UserPlaylist, List<Song>, List<Song>, (Boolean) -> Unit) -> Unit,
     onPlayOrdered: (List<Song>, String) -> Unit,
     onAddSongToTargetPlaylist: (PlaylistStudioTarget, Song, (Boolean) -> Unit) -> Unit,
     onReloadPlaylist: (String) -> Unit,
-    onSeekCurrentTrack: (Long) -> Unit,
     onQuickLaunchClipDiscover: () -> Unit,
     onQuickLaunchNightMode: () -> Unit,
     onShowNotice: (String) -> Unit,
@@ -117,18 +110,6 @@ fun SmartOverlaysHost(
             onAddSongToPlaylist = { song, cb -> onAddSongToTargetPlaylist(target, song, cb) },
             onReloadPlaylist = { onReloadPlaylist(target.browseId) },
             onShowNotice = onShowNotice,
-        )
-    }
-
-    // D3: Track Drop / Memory Bookmarks
-    bookmarkTarget?.let { target ->
-        TrackBookmarkSheet(
-            target = target,
-            onDismiss = onDismissBookmark,
-            onSeekTo = onSeekCurrentTrack,
-            onShareHighlightFrom = { song, ms ->
-                onOpenHighlightShare(HighlightShareTarget(song = song, customStartMs = ms))
-            },
         )
     }
 

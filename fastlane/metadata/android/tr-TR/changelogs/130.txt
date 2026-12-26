@@ -1,0 +1,5 @@
+Notava v1.3.0 — Optimizasyon & Sadeleştirme
+• Daha serin & hızlı: duraklatılan döngü/Canvas/DSP bypass, tek söz saati, 30fps Canvas sınırı ve hızlı açılış.
+• Sade arayüz: birleşik AI DJ & Akıllı Miksler, Replay/AI DJ içinde Müzik DNA, 6 Ayar kategorisi.
+• Temizlik: Connect to PC & TrackBookmarks kaldırıldı; Listen Together ve Discord gizlendi.
+• QA & marka: yatay Söz Paylaş, çevrimdışı Genius denemesi ve son Notava temizliği.

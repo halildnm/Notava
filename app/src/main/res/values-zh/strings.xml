@@ -1994,4 +1994,16 @@
     <string name="ai_lyric_switch_to_ai">用 AI 分析</string>
     <string name="ai_lyric_switch_to_genius">Genius 注释</string>
     <string name="ai_lyric_jump_to_line">跳到此句</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ 与智能混音</string>
+    <string name="ai_dj_smart_mixes_subtitle">提示词 DJ 歌单与即时本地混音</string>
+    <string name="ai_dj_inspect_dna">查看 DNA</string>
+    <string name="player_section">播放器</string>
+    <string name="lyrics">歌词</string>
+    <string name="settings_cat_playback">音频与播放</string>
+    <string name="settings_cat_appearance">外观与播放器</string>
+    <string name="settings_cat_lyrics_language">歌词与语言</string>
+    <string name="settings_cat_content">首页与内容</string>
+    <string name="settings_cat_library_storage">下载、本地与存储</string>
+    <string name="settings_cat_data_advanced">数据、备份与高级</string>
 </resources>

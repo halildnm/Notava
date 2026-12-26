@@ -1,7 +1,6 @@
 package com.music.bitchord.ui.player
 
 import android.content.Context
-import com.music.bitchord.data.bookmarks.TrackBookmarksStore
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.model.Song
@@ -14,8 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Builds a ready-to-export 15-second vertical Highlight Video [LyricsShareRequest]
- * from a song's YouTube Most Replayed peak (or user's saved Drop Bookmark) plus
- * its synced lyrics (D2).
+ * from a song's YouTube Most Replayed peak plus its synced lyrics (D2).
  */
 object HighlightShareBuilder {
 
@@ -95,7 +93,7 @@ object HighlightShareBuilder {
     }
 
     /**
-     * Resolves the highlight anchor (custom -> saved drop bookmark -> Most Replayed peak)
+     * Resolves the highlight anchor (custom -> Most Replayed peak)
      * and synced lyrics, returning a [LyricsShareRequest] ready for [AndroidLyricsShareSheet].
      */
     suspend fun buildRequest(
@@ -107,7 +105,6 @@ object HighlightShareBuilder {
     ): LyricsShareRequest = withContext(Dispatchers.IO) {
         val durationMs = song.durationMillis()
         val resolvedStartMs = customStartMs
-            ?: TrackBookmarksStore.forTrack(song.videoId).firstOrNull()?.timestampMs
             ?: runCatching { BestParts.resolveFast(context, song).start.startMs }.getOrDefault(0L)
 
         val clampedStart = if (durationMs > windowMs) {

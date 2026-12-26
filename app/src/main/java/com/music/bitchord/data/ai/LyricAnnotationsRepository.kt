@@ -2,6 +2,7 @@ package com.music.bitchord.data.ai
 
 import android.util.Log
 import com.music.bitchord.data.lyrics.Genius
+import com.music.bitchord.data.lyrics.GeniusAnnotationsFetch
 import com.music.bitchord.data.lyrics.LyricAnnotation
 import com.music.bitchord.data.lyrics.LyricAnnotationMatcher
 import com.music.bitchord.data.lyrics.LyricAnnotationOrigin
@@ -41,7 +42,7 @@ object LyricAnnotationsRepository {
     private const val TAG = "NotavaLyricAnnRepo"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inFlightGenius = ConcurrentHashMap<String, Deferred<SongLyricAnnotations>>()
+    private val inFlightGenius = ConcurrentHashMap<String, Deferred<GeniusAnnotationsFetch>>()
     private val inFlightAi = ConcurrentHashMap<String, Deferred<LyricAnnotationsOutcome>>()
     private val inFlightSingle = ConcurrentHashMap<String, Deferred<SingleLineExplainOutcome>>()
 
@@ -66,6 +67,18 @@ object LyricAnnotationsRepository {
         song: Song,
         lines: List<LyricLine>,
         languageTag: String = AiMusicReportRepository.resolveAppLanguageTag(),
+    ): SongLyricAnnotations = ensureGeniusLoadedWith(
+        song = song,
+        lines = lines,
+        languageTag = languageTag,
+        fetcher = Genius::annotationsDetailed,
+    )
+
+    internal suspend fun ensureGeniusLoadedWith(
+        song: Song,
+        lines: List<LyricLine>,
+        languageTag: String,
+        fetcher: suspend (title: String, artist: String) -> GeniusAnnotationsFetch,
     ): SongLyricAnnotations {
         val key = LyricAnnotationsCacheEngine.trackKey(song)
         val existing = LyricAnnotationsCache.get(key)
@@ -74,51 +87,67 @@ object LyricAnnotationsRepository {
         }
 
         val running = inFlightGenius[key]
-        if (running != null && running.isActive) {
-            return running.await()
-        }
-
-        val deferred = scope.async {
-            val geniusResult = runCatching {
-                Genius.annotations(song.title, song.artist)
-            }.onFailure { err ->
-                Log.w(TAG, "Genius annotations lookup failed for ${song.title}", err)
-            }.getOrNull()
-
-            val referents = geniusResult?.referents.orEmpty()
-            val fingerprint = LyricAnnotationMatcher.fingerprintLyrics(lines)
-            val current = LyricAnnotationsCache.get(key)
-            val now = System.currentTimeMillis()
-
-            val alignedPreview = if (referents.isNotEmpty()) {
-                LyricAnnotationMatcher.alignGeniusReferents(referents, lines)
-            } else {
-                emptyList()
+        val fetchOutcome = if (running != null && running.isActive) {
+            running.await()
+        } else {
+            val deferred = scope.async {
+                runCatching {
+                    fetcher(song.title, song.artist)
+                }.onFailure { err ->
+                    Log.w(TAG, "Genius annotations lookup failed for ${song.title}", err)
+                }.getOrElse { GeniusAnnotationsFetch.NetworkError }
             }
+            val raced = inFlightGenius.putIfAbsent(key, deferred)
+            val active = raced ?: deferred
+            if (raced != null) deferred.cancel()
+            try {
+                active.await()
+            } finally {
+                if (raced == null) inFlightGenius.remove(key, deferred)
+            }
+        }
 
-            val updated = (current ?: CachedSongLyricAnnotations(cacheKey = key)).copy(
-                lyricsFingerprint = current?.lyricsFingerprint?.takeIf { it.isNotBlank() } ?: fingerprint,
-                updatedAtMs = now,
-                geniusChecked = true,
-                geniusReferents = referents,
-                activeSource = when {
-                    current != null && current.aiAnnotations.isNotEmpty() && current.activeSource != LyricAnnotationOrigin.GENIUS ->
-                        current.activeSource
-                    alignedPreview.isNotEmpty() -> LyricAnnotationOrigin.GENIUS
-                    current != null && current.aiAnnotations.isNotEmpty() -> current.aiOrigin ?: LyricAnnotationOrigin.GEMINI
-                    else -> LyricAnnotationOrigin.GENIUS
-                },
+        val current = LyricAnnotationsCache.get(key)
+        if (fetchOutcome is GeniusAnnotationsFetch.NetworkError) {
+            // Never mark geniusChecked=true on transient offline/HTTP failures so
+            // opening lyrics again once back online retries automatically.
+            return current?.projectForLines(lines, languageTag) ?: SongLyricAnnotations(
+                trackKey = key,
+                languageTag = languageTag,
+                generatedAtMs = System.currentTimeMillis(),
+                activeSource = LyricAnnotationOrigin.GENIUS,
+                annotations = emptyList(),
+                geniusChecked = false,
+                hasGenius = false,
+                hasAi = false,
             )
-            LyricAnnotationsCache.put(updated)
-            updated.projectForLines(lines, languageTag)
         }
 
-        inFlightGenius[key] = deferred
-        return try {
-            deferred.await()
-        } finally {
-            inFlightGenius.remove(key, deferred)
+        val referents = (fetchOutcome as? GeniusAnnotationsFetch.Found)?.result?.referents.orEmpty()
+        val fingerprint = LyricAnnotationMatcher.fingerprintLyrics(lines)
+        val now = System.currentTimeMillis()
+
+        val alignedPreview = if (referents.isNotEmpty()) {
+            LyricAnnotationMatcher.alignGeniusReferents(referents, lines)
+        } else {
+            emptyList()
         }
+
+        val updated = (current ?: CachedSongLyricAnnotations(cacheKey = key)).copy(
+            lyricsFingerprint = current?.lyricsFingerprint?.takeIf { it.isNotBlank() } ?: fingerprint,
+            updatedAtMs = now,
+            geniusChecked = true,
+            geniusReferents = referents,
+            activeSource = when {
+                current != null && current.aiAnnotations.isNotEmpty() && current.activeSource != LyricAnnotationOrigin.GENIUS ->
+                    current.activeSource
+                alignedPreview.isNotEmpty() -> LyricAnnotationOrigin.GENIUS
+                current != null && current.aiAnnotations.isNotEmpty() -> current.aiOrigin ?: LyricAnnotationOrigin.GEMINI
+                else -> LyricAnnotationOrigin.GENIUS
+            },
+        )
+        LyricAnnotationsCache.put(updated)
+        return updated.projectForLines(lines, languageTag)
     }
 
     /**
@@ -335,20 +364,25 @@ object LyricAnnotationsRepository {
 
             result.fold(
                 onSuccess = { annotation ->
+                    val tagged = annotation.copy(languageTag = languageTag)
                     val current = LyricAnnotationsCache.get(key)
                     val sameFingerprint = current?.lyricsFingerprint == fingerprint
                     val prevSingles = if (sameFingerprint) {
-                        current?.singleLineAnnotations.orEmpty().filterNot { lineIndex in it.lineIndices }
+                        current?.singleLineAnnotations.orEmpty().filterNot { existingAnn ->
+                            lineIndex in existingAnn.lineIndices &&
+                                (existingAnn.languageTag == null ||
+                                    LyricAnnotationsCacheEngine.normalizeLanguage(existingAnn.languageTag) == normLang)
+                        }
                     } else {
                         emptyList()
                     }
                     val updated = (current ?: CachedSongLyricAnnotations(cacheKey = key)).copy(
                         lyricsFingerprint = fingerprint,
                         updatedAtMs = System.currentTimeMillis(),
-                        singleLineAnnotations = prevSingles + annotation,
+                        singleLineAnnotations = prevSingles + tagged,
                     )
                     LyricAnnotationsCache.put(updated)
-                    SingleLineExplainOutcome.Ready(annotation)
+                    SingleLineExplainOutcome.Ready(tagged)
                 },
                 onFailure = { err ->
                     Log.w(TAG, "Single-line AI explanation failed ($provider)", err)

@@ -2067,4 +2067,16 @@
     <string name="ai_lyric_switch_to_ai">Разобрать с ИИ</string>
     <string name="ai_lyric_switch_to_genius">Заметка Genius</string>
     <string name="ai_lyric_jump_to_line">К этой строке</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ и умные миксы</string>
+    <string name="ai_dj_smart_mixes_subtitle">DJ-сеты по запросу и мгновенные локальные миксы</string>
+    <string name="ai_dj_inspect_dna">Смотреть ДНК</string>
+    <string name="player_section">Плеер</string>
+    <string name="lyrics">Тексты песен</string>
+    <string name="settings_cat_playback">Звук и воспроизведение</string>
+    <string name="settings_cat_appearance">Оформление и плеер</string>
+    <string name="settings_cat_lyrics_language">Тексты и язык</string>
+    <string name="settings_cat_content">Главная и контент</string>
+    <string name="settings_cat_library_storage">Загрузки, локальное и хранилище</string>
+    <string name="settings_cat_data_advanced">Данные, резервные копии и прочее</string>
 </resources>

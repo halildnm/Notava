@@ -1858,4 +1858,16 @@
     <string name="ai_lyric_switch_to_ai">AI로 분석</string>
     <string name="ai_lyric_switch_to_genius">Genius 해설</string>
     <string name="ai_lyric_jump_to_line">이 줄로 이동</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ 및 스마트 믹스</string>
+    <string name="ai_dj_smart_mixes_subtitle">프롬프트 기반 DJ 플로우와 즉석 로컬 믹스</string>
+    <string name="ai_dj_inspect_dna">DNA 보기</string>
+    <string name="player_section">플레이어</string>
+    <string name="lyrics">가사</string>
+    <string name="settings_cat_playback">오디오 및 재생</string>
+    <string name="settings_cat_appearance">화면 및 플레이어</string>
+    <string name="settings_cat_lyrics_language">가사 및 언어</string>
+    <string name="settings_cat_content">홈 및 콘텐츠</string>
+    <string name="settings_cat_library_storage">다운로드, 로컬 및 저장공간</string>
+    <string name="settings_cat_data_advanced">데이터, 백업 및 고급</string>
 </resources>

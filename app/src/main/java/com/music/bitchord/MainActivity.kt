@@ -138,14 +138,11 @@ import com.music.bitchord.auth.WebSessionMode
 import com.music.bitchord.auth.YtMusicLoginScreen
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.AppUpdateNotifier
-import com.music.bitchord.data.bookmarks.TrackBookmarksStore
 import com.music.bitchord.data.playlist.SmartPlaylistKind
-import com.music.bitchord.ui.bookmarks.TrackBookmarkTarget
 import com.music.bitchord.ui.screens.SMART_PLAYLISTS_BROWSE_ID
 import com.music.bitchord.ui.smartplaylist.HighlightShareTarget
 import com.music.bitchord.ui.smartplaylist.PlaylistStudioTarget
 import com.music.bitchord.ui.smartplaylist.SmartOverlaysHost
-import com.music.bitchord.ui.smartplaylist.SmartPlaylistsRouteHost
 import com.music.bitchord.widget.QuickLaunchDeepLink
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.listentogether.JamInviteLink
@@ -378,6 +375,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import com.music.bitchord.ui.player.LocalPlayerDock
 import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.screens.DetailScreen
+import com.music.bitchord.ui.screens.LocalArtworkMotion
 import com.music.bitchord.ui.screens.sortedForDetail
 import com.music.bitchord.ui.screens.ExploreScreen
 import com.music.bitchord.ui.screens.LocalFolder
@@ -973,7 +971,6 @@ private fun BitChordApp(
     var updateDialogShown by rememberSaveable { mutableStateOf(false) }
     var showUpdateDialog by remember { mutableStateOf(false) }
     var playlistStudioTarget by remember { mutableStateOf<PlaylistStudioTarget?>(null) }
-    var bookmarkTarget by remember { mutableStateOf<TrackBookmarkTarget?>(null) }
     var highlightShareTarget by remember { mutableStateOf<HighlightShareTarget?>(null) }
     var aiSongTarget by remember { mutableStateOf<Song?>(null) }
     var showAiSettings by remember { mutableStateOf(false) }
@@ -2364,7 +2361,7 @@ private fun BitChordApp(
                 return@let
             }
             if (id == SMART_PLAYLISTS_BROWSE_ID) {
-                navigator.push(AppRoute.SmartPlaylists())
+                navigator.push(AppRoute.AiDj())
                 return@let
             }
             if ((id == "local:all" || id == "local:downloads") && !LocalMediaRepository.hasStoragePermission(context)) {
@@ -3267,21 +3264,12 @@ private fun BitChordApp(
                                     onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                     onShowNotice = showQueueNotice,
                                 )
-                            } else if (pageRoute is AppRoute.SmartPlaylists) {
-                                SmartPlaylistsRouteHost(
-                                    initialKind = pageRoute.initialKind,
-                                    viewModel = viewModel,
-                                    contentPadding = listPadding,
-                                    onPlaySongs = { songs, startIndex, _ ->
-                                        if (songs.isNotEmpty()) play(songs, startIndex)
-                                    },
-                                    onShowNotice = showQueueNotice,
-                                    onOpenAiDj = { navigator.push(AppRoute.AiDj()) },
-                                )
                             } else if (pageRoute is AppRoute.AiDj) {
                                 com.music.bitchord.ui.ai.AiDjRouteHost(
+                                    routeId = (destination as? AppDestination.Route)?.entry?.id ?: 0L,
                                     initialPrompt = pageRoute.initialPrompt,
                                     initialSeedSong = pageRoute.seedSong,
+                                    initialSmartKind = pageRoute.initialSmartKind,
                                     viewModel = viewModel,
                                     contentPadding = listPadding,
                                     onPlaySongs = { songs, startIndex, _ ->
@@ -3381,8 +3369,6 @@ private fun BitChordApp(
                                 )
                             } else if (pageRoute == AppRoute.WearOs) {
                                 WearOsScreen(contentPadding = listPadding)
-                            } else if (pageRoute == AppRoute.Connect) {
-                                com.music.bitchord.ui.screens.ConnectScreen(contentPadding = listPadding)
                             } else if (pageRoute == AppRoute.DriveBackup) {
                                 DriveBackupScreen(
                                     contentPadding = listPadding,
@@ -3456,9 +3442,7 @@ private fun BitChordApp(
                                     onCustomizeHome = { showHomeLayoutEditor = true },
                                     onTranslationLanguage = { showTranslationLanguage = true },
                                     onSources = { navigator.push(AppRoute.Sources) },
-                                    onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                     onWearOs = { navigator.push(AppRoute.WearOs) },
-                                    onConnect = { navigator.push(AppRoute.Connect) },
                                     onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                     onAppLanguage = { showAppLanguage = true },
                                     onEditSignatureApi = { editingSignatureApi = true },
@@ -3599,157 +3583,159 @@ private fun BitChordApp(
                                 }
                                 // This page's songs being rearranged, drawn in place of its list.
                                 val reordering = reorderTarget?.takeIf { it.browseId == page.browseId }
-                                DetailScreen(
-                                    page = page,
-                                    currentSong = player.song,
-                                    isPlaying = player.isPlaying,
-                                    listState = pageDetailListState,
-                                    activeShelf = detailActiveShelf,
-                                    onActiveShelfChange = { shelf ->
-                                        if (shelf != null) navigator.push(AppRoute.ArtistShelf(page.browseId, shelf))
-                                        else navigator.pop()
-                                    },
-                                    // Album/playlist playback hands the page snapshot to
-                                    // the service, which then owns continuation loading.
-                                    onSongClick = ::playDetailSongs,
-                                    onSongLongPress = { openSongMenu(withAlbum(it)) },
-                                    onSongSwipe = { onSongSwipe(withAlbum(it)) },
-                                    onPlay = { songs ->
-                                        if (songs.isNotEmpty()) {
-                                            // Play is the release in order, so a shuffle left on
-                                            // from the last queue goes off before this one is built.
-                                            QueueShuffle.disableForNextQueue()
-                                            playDetailSongs(songs, 0)
-                                        }
-                                    },
-                                    onShuffle = { songs ->
-                                        if (songs.isNotEmpty()) {
-                                            // Shuffle goes on first so the queue is built shuffled
-                                            // as it is set — the random pick here only decides
-                                            // which track leads it.
-                                            QueueShuffle.enableForNextQueue()
-                                            playDetailSongs(songs, songs.indices.random())
-                                        }
-                                    },
-                                    onSectionItemClick = { item ->
-                                        val video = shelfSong(item)?.takeIf { item.browseId == null }
-                                        if (video != null) {
-                                            // An artist's Videos shelf plays, from the page it is on.
-                                            playRadio(video, QueueSource(page.title, PlaybackSourceType.BROWSE, page.browseId))
+                                CompositionLocalProvider(LocalArtworkMotion provides artworkMotion) {
+                                    DetailScreen(
+                                        page = page,
+                                        currentSong = player.song,
+                                        isPlaying = player.isPlaying,
+                                        listState = pageDetailListState,
+                                        activeShelf = detailActiveShelf,
+                                        onActiveShelfChange = { shelf ->
+                                            if (shelf != null) navigator.push(AppRoute.ArtistShelf(page.browseId, shelf))
+                                            else navigator.pop()
+                                        },
+                                        // Album/playlist playback hands the page snapshot to
+                                        // the service, which then owns continuation loading.
+                                        onSongClick = ::playDetailSongs,
+                                        onSongLongPress = { openSongMenu(withAlbum(it)) },
+                                        onSongSwipe = { onSongSwipe(withAlbum(it)) },
+                                        onPlay = { songs ->
+                                            if (songs.isNotEmpty()) {
+                                                // Play is the release in order, so a shuffle left on
+                                                // from the last queue goes off before this one is built.
+                                                QueueShuffle.disableForNextQueue()
+                                                playDetailSongs(songs, 0)
+                                            }
+                                        },
+                                        onShuffle = { songs ->
+                                            if (songs.isNotEmpty()) {
+                                                // Shuffle goes on first so the queue is built shuffled
+                                                // as it is set — the random pick here only decides
+                                                // which track leads it.
+                                                QueueShuffle.enableForNextQueue()
+                                                playDetailSongs(songs, songs.indices.random())
+                                            }
+                                        },
+                                        onSectionItemClick = { item ->
+                                            val video = shelfSong(item)?.takeIf { item.browseId == null }
+                                            if (video != null) {
+                                                // An artist's Videos shelf plays, from the page it is on.
+                                                playRadio(video, QueueSource(page.title, PlaybackSourceType.BROWSE, page.browseId))
+                                            } else {
+                                                item.browseId?.let { id ->
+                                                    viewModel.openDetail(
+                                                        browseId = id,
+                                                        title = item.title,
+                                                        subtitle = item.subtitle,
+                                                        thumbnailUrl = item.thumbnailUrl,
+                                                        type = BrowseType.ALBUM,
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onSectionItemLongPress = onShelfLongPress,
+                                        // Only the page on its way in answers to the bar's
+                                        // search button; one fading out keeps its list whole.
+                                        searching = detailSearching && page.browseId == detail?.browseId,
+                                        onSearchingChange = { detailSearching = it },
+                                        onArtistClick = { id, name ->
+                                            viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
+                                        },
+                                        onAddSuggested = { song -> viewModel.addSuggestedSong(page.browseId, song) },
+                                        // Saving is an account action, so it isn't offered to a
+                                        // guest at all — same as the like and add-to-playlist rows
+                                        // in the track menu.
+                                        onToggleLibrary = if (signedIn) {
+                                            { viewModel.toggleLibrary(page.browseId) }
                                         } else {
-                                            item.browseId?.let { id ->
-                                                viewModel.openDetail(
-                                                    browseId = id,
-                                                    title = item.title,
-                                                    subtitle = item.subtitle,
-                                                    thumbnailUrl = item.thumbnailUrl,
-                                                    type = BrowseType.ALBUM,
+                                            null
+                                        },
+                                        // Same rule for the artist page's subscribe circle:
+                                        // a channel subscription is the account's, so a
+                                        // guest is never shown the button.
+                                        onToggleSubscription = if (signedIn) {
+                                            { viewModel.toggleSubscription(page.browseId) }
+                                        } else {
+                                            null
+                                        },
+                                        releaseLibrary = releaseLibrary,
+                                        onLoadReleaseLibrary = viewModel::loadReleaseLibrary,
+                                        onToggleReleaseLibrary = if (signedIn) {
+                                            viewModel::toggleReleaseLibrary
+                                        } else {
+                                            null
+                                        },
+                                        songSort = songSort,
+                                        folder = folder,
+                                        contentPadding = listPadding,
+                                        onOpenClipDiscover = if (
+                                            page.type == BrowseType.PLAYLIST &&
+                                            signedIn &&
+                                            page.browseId.startsWith("VL") &&
+                                            page.browseId != "VLLM" &&
+                                            (page.library == null || playlists.any { it.browseId == page.browseId })
+                                        ) {
+                                            {
+                                                navigator.push(
+                                                    AppRoute.ClipDiscover(
+                                                        targetPlaylistId = page.browseId.removePrefix("VL"),
+                                                        targetPlaylistTitle = page.title,
+                                                        seedSongs = (page.songs as? UiState.Success)?.data.orEmpty(),
+                                                    ),
                                                 )
                                             }
-                                        }
-                                    },
-                                    onSectionItemLongPress = onShelfLongPress,
-                                    // Only the page on its way in answers to the bar's
-                                    // search button; one fading out keeps its list whole.
-                                    searching = detailSearching && page.browseId == detail?.browseId,
-                                    onSearchingChange = { detailSearching = it },
-                                    onArtistClick = { id, name ->
-                                        viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
-                                    },
-                                    onAddSuggested = { song -> viewModel.addSuggestedSong(page.browseId, song) },
-                                    // Saving is an account action, so it isn't offered to a
-                                    // guest at all — same as the like and add-to-playlist rows
-                                    // in the track menu.
-                                    onToggleLibrary = if (signedIn) {
-                                        { viewModel.toggleLibrary(page.browseId) }
-                                    } else {
-                                        null
-                                    },
-                                    // Same rule for the artist page's subscribe circle:
-                                    // a channel subscription is the account's, so a
-                                    // guest is never shown the button.
-                                    onToggleSubscription = if (signedIn) {
-                                        { viewModel.toggleSubscription(page.browseId) }
-                                    } else {
-                                        null
-                                    },
-                                    releaseLibrary = releaseLibrary,
-                                    onLoadReleaseLibrary = viewModel::loadReleaseLibrary,
-                                    onToggleReleaseLibrary = if (signedIn) {
-                                        viewModel::toggleReleaseLibrary
-                                    } else {
-                                        null
-                                    },
-                                    songSort = songSort,
-                                    folder = folder,
-                                    contentPadding = listPadding,
-                                    onOpenClipDiscover = if (
-                                        page.type == BrowseType.PLAYLIST &&
-                                        signedIn &&
-                                        page.browseId.startsWith("VL") &&
-                                        page.browseId != "VLLM" &&
-                                        (page.library == null || playlists.any { it.browseId == page.browseId })
-                                    ) {
-                                        {
-                                            navigator.push(
-                                                AppRoute.ClipDiscover(
-                                                    targetPlaylistId = page.browseId.removePrefix("VL"),
-                                                    targetPlaylistTitle = page.title,
-                                                    seedSongs = (page.songs as? UiState.Success)?.data.orEmpty(),
-                                                ),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onOpenPlaylistStudio = if (
-                                        page.type == BrowseType.PLAYLIST &&
-                                        signedIn &&
-                                        page.browseId.startsWith("VL") &&
-                                        page.browseId != "VLLM" &&
-                                        (page.library == null || playlists.any { it.browseId == page.browseId })
-                                    ) {
-                                        {
-                                            playlistStudioTarget = PlaylistStudioTarget(
-                                                browseId = page.browseId,
-                                                title = page.title,
-                                                songs = (page.songs as? UiState.Success)?.data.orEmpty(),
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                    onOpenAiSettings = { showAiSettings = true },
-                                    reorder = if (reordering != null) {
-                                        { palette ->
-                                            ReorderPlaylistPage(
-                                                playlist = reordering,
-                                                entries = reorderEntries,
-                                                saving = reorderSaving,
-                                                palette = palette,
-                                                contentPadding = PaddingValues(
-                                                    bottom = listPadding.calculateBottomPadding(),
-                                                ),
-                                                onClose = { reorderTarget = null },
-                                                onSave = { reordered ->
-                                                    val original = (reorderEntries as? UiState.Success)?.data.orEmpty()
-                                                    reorderSaving = true
-                                                    viewModel.reorderPlaylist(reordering, original, reordered) { saved ->
-                                                        reorderSaving = false
-                                                        showQueueNotice(
-                                                            context.getString(
-                                                                if (saved) R.string.playlist_reordered else R.string.reorder_failed,
-                                                            ),
-                                                        )
-                                                        if (saved && reorderTarget == reordering) reorderTarget = null
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                )
+                                        } else {
+                                            null
+                                        },
+                                        onOpenPlaylistStudio = if (
+                                            page.type == BrowseType.PLAYLIST &&
+                                            signedIn &&
+                                            page.browseId.startsWith("VL") &&
+                                            page.browseId != "VLLM" &&
+                                            (page.library == null || playlists.any { it.browseId == page.browseId })
+                                        ) {
+                                            {
+                                                playlistStudioTarget = PlaylistStudioTarget(
+                                                    browseId = page.browseId,
+                                                    title = page.title,
+                                                    songs = (page.songs as? UiState.Success)?.data.orEmpty(),
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onOpenAiSettings = { showAiSettings = true },
+                                        reorder = if (reordering != null) {
+                                            { palette ->
+                                                ReorderPlaylistPage(
+                                                    playlist = reordering,
+                                                    entries = reorderEntries,
+                                                    saving = reorderSaving,
+                                                    palette = palette,
+                                                    contentPadding = PaddingValues(
+                                                        bottom = listPadding.calculateBottomPadding(),
+                                                    ),
+                                                    onClose = { reorderTarget = null },
+                                                    onSave = { reordered ->
+                                                        val original = (reorderEntries as? UiState.Success)?.data.orEmpty()
+                                                        reorderSaving = true
+                                                        viewModel.reorderPlaylist(reordering, original, reordered) { saved ->
+                                                            reorderSaving = false
+                                                            showQueueNotice(
+                                                                context.getString(
+                                                                    if (saved) R.string.playlist_reordered else R.string.reorder_failed,
+                                                                ),
+                                                            )
+                                                            if (saved && reorderTarget == reordering) reorderTarget = null
+                                                        }
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
                             } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                                 TAB_HOME -> HomeScreen(
                                     state = if (selectedHomeChip != null) visibleHomeChipFeed else visibleHomeState,
@@ -4214,13 +4200,11 @@ private fun BitChordApp(
                             is AppRoute.ClipDiscover -> route.targetPlaylistTitle
                                 ?.takeIf { it.isNotBlank() }
                                 ?: stringResource(R.string.clip_discover_title)
-                            is AppRoute.SmartPlaylists -> stringResource(R.string.smart_playlists_title)
-                            is AppRoute.AiDj -> stringResource(R.string.ai_dj_title)
+                            is AppRoute.AiDj -> stringResource(R.string.ai_dj_smart_mixes_title)
                             AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                             AppRoute.Sources -> stringResource(R.string.sources)
                             AppRoute.ListenTogether -> stringResource(R.string.listen_together)
                             AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
-                            AppRoute.Connect -> stringResource(R.string.connect_to_pc)
                             AppRoute.DriveBackup -> stringResource(R.string.drive_backup_title)
                             AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                             AppRoute.Equalizer -> stringResource(R.string.equalizer)
@@ -4373,17 +4357,6 @@ private fun BitChordApp(
                             // None on Settings or the pages opened from it: those are
                             // about the account, and the photo would only reopen them.
                             if (!(route != null && AppRoute.Settings in navigator)) {
-                                if (route == null && detail == null && selectedTab == TAB_EXPLORE && selectedMoodGenre == null) {
-                                    IconButton(
-                                        onClick = { navigator.push(AppRoute.ClipDiscover()) },
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.GraphicEq,
-                                            contentDescription = stringResource(R.string.clip_discover_title),
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                }
                                 // Left of the account photo, and only on Library itself:
                                 // a history is a record of what was played, which reads
                                 // as that tab's business rather than every tab's.
@@ -5097,7 +5070,7 @@ private fun BitChordApp(
                 // drops it for a local file via `isOffline`, this catches
                 // the rest.
                 onShare = share.takeIf { song.videoId.isNotBlank() },
-                onShareHighlightVideo = if (song.videoId.isNotBlank()) {
+                onShareHighlightVideo = if (fromPlayer && song.videoId.isNotBlank()) {
                     {
                         songActions = null
                         highlightShareTarget = HighlightShareTarget(song = song)
@@ -5105,20 +5078,6 @@ private fun BitChordApp(
                 } else {
                     null
                 },
-                onOpenBookmarks = if (song.videoId.isNotBlank()) {
-                    {
-                        songActions = null
-                        val currentPos = if (player.song?.videoId == song.videoId) {
-                            controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
-                        } else {
-                            0L
-                        }
-                        bookmarkTarget = TrackBookmarkTarget(song = song, initialPositionMs = currentPos)
-                    }
-                } else {
-                    null
-                },
-                bookmarkCount = TrackBookmarksStore.forTrack(song.videoId).size,
                 onOpenAiSummary = if (song.title.isNotBlank()) {
                     {
                         songActions = null
@@ -5317,7 +5276,7 @@ private fun BitChordApp(
                     Box(
                         when {
                             reduceDynamicBlur -> Modifier
-                            playerLiveCanvas -> Modifier.layerBackdrop(livePlayerBackdrop)
+                            playerLiveCanvas && playerMenuUp -> Modifier.layerBackdrop(livePlayerBackdrop)
                             else -> Modifier.snapshotBackdropSource(playerBackdrop)
                         }.then(
                             if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerMenuHaze),
@@ -5331,7 +5290,7 @@ private fun BitChordApp(
                         item = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer },
                         anchor = songMenuAnchor,
                         onDismiss = { songActions = null },
-                        backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
+                        backdrop = if (playerLiveCanvas && playerMenuUp) livePlayerBackdrop else playerBackdrop,
                     ) { song ->
                         songMenuBody(song)
                     }
@@ -6083,16 +6042,13 @@ private fun BitChordApp(
             onClose = { showUpdateDialog = false },
         )
 
-        // ---- Smart Playlist Studio (P1/P3/P4), Drop Bookmarks (D3), Highlight Video (D2), Widget Deep Link (D4) ----
+        // ---- Smart Playlist Studio (P1/P3/P4), Highlight Video (D2), Widget Deep Link (D4) ----
         SmartOverlaysHost(
             hazeState = hazeState,
             studioTarget = playlistStudioTarget,
-            bookmarkTarget = bookmarkTarget,
             highlightShareTarget = highlightShareTarget,
             onDismissStudio = { playlistStudioTarget = null },
-            onDismissBookmark = { bookmarkTarget = null },
             onDismissHighlightShare = { highlightShareTarget = null },
-            onOpenHighlightShare = { highlightShareTarget = it },
             onSaveDjOrder = { pl, orig, reord, cb -> viewModel.reorderPlaylist(pl, orig, reord, cb) },
             onPlayOrdered = { songs, _ -> if (songs.isNotEmpty()) play(songs, 0) },
             onAddSongToTargetPlaylist = { target, song, cb ->
@@ -6100,9 +6056,10 @@ private fun BitChordApp(
                 viewModel.addToPlaylists(listOf(pl), song) { added, already, _ -> cb(added > 0 || already > 0) }
             },
             onReloadPlaylist = { browseId -> viewModel.refreshPlaylistDetail(browseId) },
-            onSeekCurrentTrack = { ms -> controller?.seekTo(ms) },
             onQuickLaunchClipDiscover = { navigator.push(AppRoute.ClipDiscover()) },
-            onQuickLaunchNightMode = { navigator.push(AppRoute.SmartPlaylists(SmartPlaylistKind.NIGHT_MODE)) },
+            onQuickLaunchNightMode = {
+                navigator.push(AppRoute.AiDj(initialSmartKind = SmartPlaylistKind.NIGHT_MODE))
+            },
             onShowNotice = showQueueNotice,
             aiSongTarget = aiSongTarget,
             showAiSettings = showAiSettings,
@@ -6528,21 +6485,6 @@ private fun BitChordApp(
                     choosingSourceQuality = null
                 },
                 onDismiss = { choosingSourceQuality = null },
-            )
-        }
-
-        // A PC on this network asking to pair (BitChord Connect): both screens
-        // show the same six digits, and the listener says whether they match.
-        val connectPairing by com.music.bitchord.connect.LanConnect.pairing.collectAsStateWithLifecycle()
-        connectPairing?.let { request ->
-            ConfirmationAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.connect_pair_title, request.name),
-                description = request.code.chunked(3).joinToString(" ") + "\n\n" +
-                    stringResource(R.string.connect_pair_body, request.name),
-                confirmLabel = stringResource(R.string.connect_pair_accept),
-                onConfirm = com.music.bitchord.connect.LanConnect::acceptPairing,
-                onDismiss = com.music.bitchord.connect.LanConnect::declinePairing,
             )
         }
 

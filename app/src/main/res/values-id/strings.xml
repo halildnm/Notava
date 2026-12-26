@@ -1994,4 +1994,16 @@
     <string name="ai_lyric_switch_to_ai">Analisis dengan AI</string>
     <string name="ai_lyric_switch_to_genius">Catatan Genius</string>
     <string name="ai_lyric_jump_to_line">Lompat ke baris</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ &amp; Mix Cerdas</string>
+    <string name="ai_dj_smart_mixes_subtitle">Alur DJ berbasis prompt &amp; mix lokal instan</string>
+    <string name="ai_dj_inspect_dna">Lihat DNA</string>
+    <string name="player_section">Pemutar</string>
+    <string name="lyrics">Lirik</string>
+    <string name="settings_cat_playback">Audio &amp; Pemutaran</string>
+    <string name="settings_cat_appearance">Tampilan &amp; Pemutar</string>
+    <string name="settings_cat_lyrics_language">Lirik &amp; Bahasa</string>
+    <string name="settings_cat_content">Beranda &amp; Konten</string>
+    <string name="settings_cat_library_storage">Unduhan, Lokal &amp; Penyimpanan</string>
+    <string name="settings_cat_data_advanced">Data, Cadangan &amp; Lanjutan</string>
 </resources>

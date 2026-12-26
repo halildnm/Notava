@@ -244,7 +244,10 @@ internal fun CachedSongLyricAnnotations.projectForLines(
 
     val validSingleLines = if (sameFingerprint) {
         singleLineAnnotations.filter { ann ->
-            ann.lineIndices.isNotEmpty() && ann.lineIndices.all { it in lines.indices }
+            ann.lineIndices.isNotEmpty() &&
+                ann.lineIndices.all { it in lines.indices } &&
+                (ann.languageTag == null ||
+                    LyricAnnotationsCacheEngine.normalizeLanguage(ann.languageTag) == normLang)
         }
     } else {
         emptyList()

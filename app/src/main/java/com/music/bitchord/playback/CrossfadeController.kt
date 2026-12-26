@@ -39,7 +39,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -745,6 +747,14 @@ class CrossfadeController(
     }
 
     private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            wake()
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            wake()
+        }
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
@@ -754,6 +764,7 @@ class CrossfadeController(
             // crossfade should survive. Nothing this class does registers here
             // any more: the handoff is a role swap, not a seek.
             if (reason == Player.DISCONTINUITY_REASON_SEEK) bail()
+            wake()
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -763,6 +774,7 @@ class CrossfadeController(
             // This does *not* fire when AutoPlay appends to the end, since the
             // playing item doesn't change: extending the queue mid-fade is
             // harmless and shouldn't cost the listener the blend.
+            wake()
             if (shouldBailOnTransition(reason)) {
                 bail()
                 return
@@ -776,7 +788,10 @@ class CrossfadeController(
             }
         }
 
-        override fun onPlayerError(error: PlaybackException) = bail()
+        override fun onPlayerError(error: PlaybackException) {
+            bail()
+            wake()
+        }
 
         // The session reached the end of a track [holdAtEnd] is holding, before
         // the handoff took it off that track. Only ever a late handoff, or a
@@ -784,6 +799,7 @@ class CrossfadeController(
         // either way the hold must not leave the listener paused at the end of
         // a song.
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            wake()
             if (playWhenReady || reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) return
             val held = heldAtEnd ?: return
             if (held !== listeningTo) return
@@ -842,14 +858,45 @@ class CrossfadeController(
         listeningTo?.removeListener(listener)
         target.addListener(listener)
         listeningTo = target
+        wake()
+    }
+
+    /** Conflated wake signal for the ticker when it is parked while idle/paused. */
+    private val tickerWake = Channel<Unit>(Channel.CONFLATED)
+    private var settingsWakeJob: Job? = null
+
+    fun wake() {
+        tickerWake.trySend(Unit)
+    }
+
+    private fun shouldParkTicker(): Boolean {
+        if (phase != Phase.IDLE) return false
+        if (easing != null) return false
+        if (visualGeneration != null) return false
+        if (AppSettings.smartMixPreview.value != null) return false
+        val player = active()
+        if (!player.isPlaying) return true
+        return AppSettings.crossfadeSeconds.value == 0 && !AppSettings.smartFadeEnabled.value
     }
 
     fun start() {
         listenTo(active())
+        settingsWakeJob?.cancel()
+        settingsWakeJob = scope.launch {
+            merge(
+                AppSettings.crossfadeSeconds,
+                AppSettings.smartFadeEnabled,
+                AppSettings.smartMixPreview,
+            ).collect { wake() }
+        }
         tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive) {
                 tick()
+                if (shouldParkTicker()) {
+                    tickerWake.receive()
+                    continue
+                }
                 delay(
                     when (phase) {
                         Phase.IDLE -> IDLE_STEP_MS
@@ -867,6 +914,8 @@ class CrossfadeController(
 
     fun release() {
         clearAutoMixVisual()
+        settingsWakeJob?.cancel()
+        settingsWakeJob = null
         tickerJob?.cancel()
         tickerJob = null
         loopBuildJob?.cancel()

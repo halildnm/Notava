@@ -607,33 +607,11 @@ internal fun CurrentLyricStrip(
     lyricsUnavailable: Boolean,
     loadingText: String,
     onClick: () -> Unit,
+    active: Boolean = true,
 ) {
-    // Compute the active lyric text so we can determine RTL direction at the
-    // strip level.  This lets us override the parent Column's forced
-    // CenterHorizontally alignment and flush RTL lines to the right edge.
-    val isSynced = remember(lines) { lines.any { it.timeMs > 0L } }
-    var stripRtl by remember { mutableStateOf(false) }
-    var activeText by remember { mutableStateOf("") }
-    if (isSynced) {
-        val clock = rememberLyricClock(trackKey, playhead, isPlaying)
-        val index by remember(lines) {
-            derivedStateOf { lines.indexOfLast { it.timeMs <= clock.longValue } }
-        }
-        val current = lines.getOrNull(index)
-        val instrumental = current == null || current.isGap
-        val firstSung = remember(lines) { lines.indexOfFirst { !it.isGap } }
-        val intro = instrumental && firstSung >= 0 && index < firstSung
-        val introLines = stringArrayResource(Res.array.lyrics_intro_lines)
-        val introLine = remember(trackKey) { introLines.random() }
-        activeText = when {
-            intro -> introLine
-            instrumental -> stringResource(Res.string.instrumental)
-            else -> current.text
-        }
-        stripRtl = isRtl(activeText)
-    }
-
-    val align: Alignment = if (stripRtl) Alignment.CenterStart else Alignment.CenterStart
+    // RTL direction is reported by CurrentLyricLine from its single lyric clock,
+    // avoiding a duplicate per-frame clock loop in the strip wrapper.
+    var stripRtl by remember(trackKey) { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLayoutDirection provides if (stripRtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
         Box(
@@ -652,23 +630,25 @@ internal fun CurrentLyricStrip(
                     playhead = playhead,
                     isPlaying = isPlaying,
                     durationMs = durationMs,
+                    active = active,
+                    onRtlChanged = { stripRtl = it },
                     onClick = onClick,
                     modifier = Modifier
-                        .align(align),
+                        .align(Alignment.CenterStart),
                 )
             } else if (lyricsUnavailable) {
                 LyricsUnavailableLine(
                     trackKey = trackKey,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(align),
+                        .align(Alignment.CenterStart),
                 )
             } else {
                 LyricsLoadingLine(
                     text = loadingText,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .align(align),
+                        .align(Alignment.CenterStart),
                 )
             }
         }
@@ -1688,15 +1668,25 @@ private fun Modifier.lyricParticles(
  * as it took to find out that it did.
  */
 @Composable
-private fun LyricsSkeleton(modifier: Modifier = Modifier) {
-    val sweep = rememberInfiniteTransition(label = "lyricsSkeleton").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(SKELETON_PERIOD_MS, easing = LinearEasing),
-        ),
-        label = "sweep",
-    )
+private fun LyricsSkeleton(
+    modifier: Modifier = Modifier,
+    active: Boolean = true,
+) {
+    val foreground = rememberIsForeground()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val animate = active && foreground && !reduceAnimation
+    val sweep: State<Float>? = if (animate) {
+        rememberInfiniteTransition(label = "lyricsSkeleton").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(SKELETON_PERIOD_MS, easing = LinearEasing),
+            ),
+            label = "sweep",
+        )
+    } else {
+        null
+    }
     BoxWithConstraints(
         // No gutter of its own: the list this stands in for bleeds out to the
         // panel's full width and puts the gutter back as content padding, so
@@ -1717,24 +1707,33 @@ private fun LyricsSkeleton(modifier: Modifier = Modifier) {
                                 .fillMaxWidth(fraction)
                                 .height(SKELETON_BAR)
                                 .clip(RoundedCornerShape(4.dp))
-                                // Read in the draw block, not the body: a
-                                // pageful of these would otherwise recompose on
-                                // every frame, and all any of them needs per
-                                // frame is a fresh gradient.
+                                // Cache the highlight brush once per size and read sweep
+                                // only inside onDrawBehind so nothing allocates per frame.
                                 .drawWithCache {
                                     val full = column.toPx()
                                     val band = full * 0.45f
-                                    val startX = -band + sweep.value * (full + band * 2)
-                                    val brush = Brush.horizontalGradient(
+                                    val baseColor = Color.White.copy(alpha = 0.10f)
+                                    val highlightBrush = Brush.horizontalGradient(
                                         colors = listOf(
-                                            Color.White.copy(alpha = 0.10f),
-                                            Color.White.copy(alpha = 0.26f),
-                                            Color.White.copy(alpha = 0.10f),
+                                            Color.Transparent,
+                                            Color.White.copy(alpha = 0.18f),
+                                            Color.Transparent,
                                         ),
-                                        startX = startX,
-                                        endX = startX + band,
+                                        startX = 0f,
+                                        endX = band,
                                     )
-                                    onDrawBehind { drawRect(brush) }
+                                    onDrawBehind {
+                                        drawRect(baseColor)
+                                        val s = sweep?.value ?: return@onDrawBehind
+                                        val startX = -band + s * (full + band * 2)
+                                        translate(left = startX) {
+                                            drawRect(
+                                                brush = highlightBrush,
+                                                topLeft = Offset.Zero,
+                                                size = Size(band, size.height),
+                                            )
+                                        }
+                                    }
                                 },
                         )
                     }
@@ -2068,7 +2067,7 @@ internal fun LyricsPanel(
         // "None" is a finding, and it is only worth reporting once the lookup
         // has actually come back with it.
         if (looking) {
-            LyricsSkeleton(empty)
+            LyricsSkeleton(empty, active = active)
         } else {
             Box(empty, contentAlignment = Alignment.Center) {
                 Text(
@@ -2323,15 +2322,12 @@ internal fun LyricsPanel(
                 val groupId = if (isAnnotated) annotationGroups[index] else null
                 val prevSameGroup = groupId != null && annotationGroups[index - 1] == groupId
                 val nextSameGroup = groupId != null && annotationGroups[index + 1] == groupId
-                val rowShape = if (isAnnotated) {
-                    RoundedCornerShape(
-                        topStart = if (prevSameGroup) 4.dp else 10.dp,
-                        topEnd = if (prevSameGroup) 4.dp else 10.dp,
-                        bottomStart = if (nextSameGroup) 4.dp else 10.dp,
-                        bottomEnd = if (nextSameGroup) 4.dp else 10.dp,
-                    )
-                } else {
-                    RoundedCornerShape(10.dp)
+                val rowShape = when {
+                    !isAnnotated -> LYRIC_ROW_SHAPE_SOLO
+                    prevSameGroup && nextSameGroup -> LYRIC_ROW_SHAPE_MID
+                    prevSameGroup -> LYRIC_ROW_SHAPE_BOTTOM
+                    nextSameGroup -> LYRIC_ROW_SHAPE_TOP
+                    else -> LYRIC_ROW_SHAPE_SOLO
                 }
                 // No width held back for the swell any more: nothing draws past
                 // its own bounds now that the playing line tops out at 1, so the
@@ -2425,7 +2421,7 @@ internal fun LyricsPanel(
                                 Modifier.combinedClickable(
                                     enabled = picking || isSynced || annotationsEnabled,
                                     interactionSource = interaction,
-                                    indication = LocalIndication.current,
+                                    indication = if (picking || isSynced) LocalIndication.current else null,
                                     onLongClick = {
                                         if (!picking) {
                                             onLongPressAnnotation(index)
@@ -2956,6 +2952,21 @@ private fun Modifier.lyricStripScroll(
         }
 }
 
+private val LYRIC_ROW_SHAPE_SOLO = RoundedCornerShape(10.dp)
+private val LYRIC_ROW_SHAPE_TOP = RoundedCornerShape(
+    topStart = 10.dp,
+    topEnd = 10.dp,
+    bottomStart = 4.dp,
+    bottomEnd = 4.dp,
+)
+private val LYRIC_ROW_SHAPE_MID = RoundedCornerShape(4.dp)
+private val LYRIC_ROW_SHAPE_BOTTOM = RoundedCornerShape(
+    topStart = 4.dp,
+    topEnd = 4.dp,
+    bottomStart = 10.dp,
+    bottomEnd = 10.dp,
+)
+
 /**
  * The single lyric line above the scrubber.
  *
@@ -2971,6 +2982,8 @@ private fun CurrentLyricLine(
     isPlaying: Boolean,
     durationMs: Long,
     onClick: () -> Unit,
+    active: Boolean = true,
+    onRtlChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val isSynced = remember(lines) { lines.any { it.timeMs > 0L } }
@@ -2985,6 +2998,7 @@ private fun CurrentLyricLine(
         ),
     )
     if (!isSynced) {
+        LaunchedEffect(trackKey) { onRtlChanged(false) }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
@@ -3018,7 +3032,7 @@ private fun CurrentLyricLine(
         return
     }
 
-    val clock = rememberLyricClock(trackKey, playhead, isPlaying)
+    val clock = rememberLyricClock(trackKey, playhead, isPlaying, active)
 
     val index by remember(lines) {
         derivedStateOf { lines.indexOfLast { it.timeMs <= clock.longValue } }
@@ -3054,22 +3068,16 @@ private fun CurrentLyricLine(
     // own text direction so alignment and sweep geometry match what Compose would
     // produce for that paragraph.  LTR rows keep the chevron on the right; RTL
     // rows put it on the left (mirrored) and right-align the text.
-    val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
-    val lyricsBlur by PlayerSettings.lyricsBlur.collectAsStateWithLifecycle()
-    val glowing = !reduceAnimation && !reduceDynamicBlur && lyricsBlur &&
-        renderEffectBlurSupported
-    val glow by animateFloatAsState(
-        targetValue = if (glowing) GLOW_ALPHA else 0f,
-        animationSpec = tween(durationMillis = 420),
-        label = "stripLyricGlow",
-    )
+    // The compact 1-line strip intentionally skips the per-frame 6dp blur halo
+    // and double Offscreen compositing layer (full-screen LyricsPanel keeps glow).
     val stripRtl = isRtl(text)
+    LaunchedEffect(stripRtl) { onRtlChanged(stripRtl) }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (stripRtl) Arrangement.End else Arrangement.Start,
         modifier = modifier
-            .then(if (glow > 0.01f) Modifier else Modifier.clip(RoundedCornerShape(8.dp)))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
     ) {
@@ -3123,12 +3131,8 @@ private fun CurrentLyricLine(
                 val remaining = (end - clock.longValue).toFloat()
                 0.78f * (remaining / fade).coerceIn(0f, 1f)
             }
-            val fading = if (!itemInstrumental && swept != null && itemIndex == index && glow > 0.01f) {
-                Modifier.alphaLayerWithOutset(alpha = lineAlpha, outset = GLOW_ROOM)
-            } else {
-                Modifier.graphicsLayer {
-                    if (!itemInstrumental) alpha = lineAlpha()
-                }
+            val fading = Modifier.graphicsLayer {
+                if (!itemInstrumental) alpha = lineAlpha()
             }
             val scrolling = if (supportsLyricStripMarquee && lineItem != null && !lineItem.isGap) {
                 val start = lineItem.timeMs
@@ -3161,8 +3165,8 @@ private fun CurrentLyricLine(
                     dimAlpha = UNSUNG_ALPHA_STRIP,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    glowAlpha = if (itemIndex == index) glow else 0f,
-                    glowLayerOutset = GLOW_ROOM,
+                    glowAlpha = 0f,
+                    glowLayerOutset = 0.dp,
                     feather = itemIndex == index,
                     rise = false,
                     modifier = scrolling,

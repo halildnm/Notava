@@ -183,6 +183,7 @@ fun AudioPipelineDialog(
     val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
     // Read from the lossless gate's own tracker, which follows every codec
     // update; the output status is only refreshed when playback reroutes.
+    androidx.compose.runtime.LaunchedEffect(Unit) { LosslessOutput.ensureBluetoothTracker() }
     val losslessOutput by LosslessOutput.state.collectAsStateWithLifecycle()
     val bitPerfect by BitPerfectOutput.status.collectAsStateWithLifecycle()
 

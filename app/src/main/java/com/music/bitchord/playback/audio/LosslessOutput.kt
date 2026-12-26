@@ -69,6 +69,7 @@ object LosslessOutput {
     /** The answer every gate reads. False until [init] has looked. */
     val capable: Boolean get() = _state.value.capable
 
+    private var appContext: Context? = null
     private var audioManager: AudioManager? = null
     private var tracker: BluetoothAudioTracker? = null
 
@@ -77,15 +78,25 @@ object LosslessOutput {
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
     }
 
-    fun init(context: Context) {
-        if (audioManager != null) return
+    fun init(context: Context, startBluetoothTracker: Boolean = true) {
         val app = context.applicationContext
-        val manager = app.getSystemService(AudioManager::class.java) ?: return
-        audioManager = manager
-        manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
-        // Its own tracker rather than the playback service's: the gate has to
-        // be right on the sources screen with nothing playing, when that one
-        // is not running.
+        appContext = app
+        if (audioManager == null) {
+            val manager = app.getSystemService(AudioManager::class.java) ?: return
+            audioManager = manager
+            manager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+        }
+        if (startBluetoothTracker) {
+            ensureBluetoothTracker()
+        } else {
+            recompute()
+        }
+    }
+
+    /** Starts the Bluetooth codec tracker on demand when an addon or dialog needs it. */
+    fun ensureBluetoothTracker() {
+        if (tracker != null) return
+        val app = appContext ?: return
         val bluetooth = BluetoothAudioTracker(app).also { it.start() }
         tracker = bluetooth
         // Made here, not as a field: plain-JVM tests read [capable] through
@@ -97,6 +108,7 @@ object LosslessOutput {
 
     /** Asks Bluetooth again — after the Nearby devices permission is granted, say. */
     fun refresh() {
+        ensureBluetoothTracker()
         tracker?.refreshCurrentDevice()
         recompute()
     }

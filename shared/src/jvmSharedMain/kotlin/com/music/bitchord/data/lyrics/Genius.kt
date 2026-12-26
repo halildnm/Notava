@@ -41,6 +41,18 @@ data class GeniusAnnotationsResult(
 )
 
 /**
+ * Result of looking up Genius community annotations for a track.
+ * Distinguishes a genuine "no song / no notes on Genius" ([NotFound]) from a transient
+ * network, timeout, or non-2xx failure ([NetworkError]) so offline lookups are never
+ * permanently negative-cached.
+ */
+sealed interface GeniusAnnotationsFetch {
+    data class Found(val result: GeniusAnnotationsResult) : GeniusAnnotationsFetch
+    data object NotFound : GeniusAnnotationsFetch
+    data object NetworkError : GeniusAnnotationsFetch
+}
+
+/**
  * Web scraper for Genius.com lyrics and community annotations.
  *
  * Used strictly as a last resort fallback when none of the time-synced providers
@@ -94,32 +106,67 @@ object Genius {
      * Fetches verified and community lyric annotations (referents) for a song
      * from Genius's open JSON API using the same Cloudflare-safe client.
      */
-    suspend fun annotations(title: String, artist: String): GeniusAnnotationsResult? = withContext(Dispatchers.IO) {
+    suspend fun annotations(title: String, artist: String): GeniusAnnotationsResult? =
+        (annotationsDetailed(title, artist) as? GeniusAnnotationsFetch.Found)?.result
+
+    /**
+     * Detailed variant of [annotations] that separates network/HTTP errors from
+     * genuine "not found" responses so callers avoid caching transient offline failures.
+     */
+    suspend fun annotationsDetailed(title: String, artist: String): GeniusAnnotationsFetch = withContext(Dispatchers.IO) {
         runCatching {
-            fetchAnnotations(title, artist)
-        }.getOrNull()
+            fetchAnnotationsDetailed(title, artist)
+        }.getOrElse { GeniusAnnotationsFetch.NetworkError }
     }
 
-    private fun fetchAnnotations(title: String, artist: String): GeniusAnnotationsResult? {
+    private fun fetchAnnotationsDetailed(title: String, artist: String): GeniusAnnotationsFetch {
         val attempts = buildSearchAttempts(title, artist)
-        val match = attempts.asSequence()
-            .mapNotNull { attempt -> searchSongMatch(attempt.query, attempt.title, attempt.artist) }
-            .firstOrNull() ?: return null
+        if (attempts.isEmpty()) return GeniusAnnotationsFetch.NotFound
+
+        var anyNetworkSuccess = false
+        var match: SongMatch? = null
+        for (attempt in attempts) {
+            when (val res = searchSongMatchDetailed(attempt.query, attempt.title, attempt.artist)) {
+                is SearchMatchResult.Matched -> {
+                    anyNetworkSuccess = true
+                    match = res.match
+                    break
+                }
+                SearchMatchResult.NoMatch -> {
+                    anyNetworkSuccess = true
+                }
+                SearchMatchResult.NetworkFailure -> {
+                    // Fail fast when offline or blocked instead of stalling on every retry query.
+                    if (!anyNetworkSuccess) return GeniusAnnotationsFetch.NetworkError
+                }
+            }
+        }
+        val resolved = match ?: return if (anyNetworkSuccess) {
+            GeniusAnnotationsFetch.NotFound
+        } else {
+            GeniusAnnotationsFetch.NetworkError
+        }
 
         val all = mutableListOf<GeniusReferent>()
         for (page in 1..2) {
-            val url = "https://genius.com/api/referents?song_id=${match.id}&text_format=plain&per_page=50&page=$page"
-            val body = httpGet(url) ?: break
-            val parsed = parseReferentsJson(body)
+            val url = "https://genius.com/api/referents?song_id=${resolved.id}&text_format=plain&per_page=50&page=$page"
+            val http = httpGetDetailed(url)
+            if (http !is HttpResult.Ok) {
+                if (page == 1) return GeniusAnnotationsFetch.NetworkError
+                break
+            }
+            val parsed = parseReferentsJson(http.body)
             if (parsed.isEmpty()) break
             all += parsed
             if (parsed.size < 45) break
         }
         val distinct = all.distinctBy { it.id }
-        return GeniusAnnotationsResult(
-            songId = match.id,
-            songUrl = match.url,
-            referents = distinct,
+        return GeniusAnnotationsFetch.Found(
+            GeniusAnnotationsResult(
+                songId = resolved.id,
+                songUrl = resolved.url,
+                referents = distinct,
+            ),
         )
     }
 
@@ -306,27 +353,39 @@ object Genius {
         val url: String,
     )
 
-    private fun searchSongMatch(query: String, targetTitle: String, targetArtist: String): SongMatch? {
-        val url = "https://genius.com/api/search/multi?q=${URLEncoder.encode(query, "UTF-8")}"
-        val responseBody = httpGet(url) ?: return null
+    private sealed interface SearchMatchResult {
+        data class Matched(val match: SongMatch) : SearchMatchResult
+        data object NoMatch : SearchMatchResult
+        data object NetworkFailure : SearchMatchResult
+    }
 
-        return runCatching {
+    private fun searchSongMatch(query: String, targetTitle: String, targetArtist: String): SongMatch? =
+        (searchSongMatchDetailed(query, targetTitle, targetArtist) as? SearchMatchResult.Matched)?.match
+
+    private fun searchSongMatchDetailed(query: String, targetTitle: String, targetArtist: String): SearchMatchResult {
+        val url = "https://genius.com/api/search/multi?q=${URLEncoder.encode(query, "UTF-8")}"
+        val http = httpGetDetailed(url)
+        if (http !is HttpResult.Ok) return SearchMatchResult.NetworkFailure
+        val responseBody = http.body
+
+        val matched = runCatching {
             val root = json.parseToJsonElement(responseBody).jsonObject
-            val responseObj = root["response"]?.jsonObject ?: return null
-            val sections = responseObj["sections"]?.jsonArray ?: return null
+            val responseObj = root["response"]?.jsonObject ?: return@runCatching null
+            val sections = responseObj["sections"]?.jsonArray ?: return@runCatching null
 
             val songSection = sections.firstOrNull {
                 (it as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull == "song"
-            }?.jsonObject ?: return null
+            }?.jsonObject ?: return@runCatching null
 
-            val hits = songSection["hits"]?.jsonArray ?: return null
+            val hits = songSection["hits"]?.jsonArray ?: return@runCatching null
             val candidates = hits.mapNotNull { (it as? JsonObject)?.get("result")?.jsonObject }
 
-            val best = bestMatch(candidates, targetTitle, targetArtist) ?: return null
-            val songId = best["id"]?.jsonPrimitive?.longOrNull ?: return null
-            val songUrl = best["url"]?.jsonPrimitive?.contentOrNull ?: return null
+            val best = bestMatch(candidates, targetTitle, targetArtist) ?: return@runCatching null
+            val songId = best["id"]?.jsonPrimitive?.longOrNull ?: return@runCatching null
+            val songUrl = best["url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching null
             SongMatch(id = songId, url = songUrl)
         }.getOrNull()
+        return if (matched != null) SearchMatchResult.Matched(matched) else SearchMatchResult.NoMatch
     }
 
     private fun bestMatch(
@@ -490,7 +549,12 @@ object Genius {
         val artist: String,
     )
 
-    private fun httpGet(url: String): String? = runCatching {
+    private sealed interface HttpResult {
+        data class Ok(val body: String) : HttpResult
+        data object Failure : HttpResult
+    }
+
+    private fun httpGetDetailed(url: String): HttpResult = runCatching {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
@@ -498,9 +562,16 @@ object Genius {
             .header("Accept-Language", "en-US,en;q=0.9")
             .build()
         httpClient.newCall(request).execute().use { response ->
-            if (response.isSuccessful) response.body?.string() else null
+            if (response.isSuccessful) {
+                HttpResult.Ok(response.body?.string().orEmpty())
+            } else {
+                HttpResult.Failure
+            }
         }
-    }.getOrNull()
+    }.getOrElse { HttpResult.Failure }
+
+    private fun httpGet(url: String): String? =
+        (httpGetDetailed(url) as? HttpResult.Ok)?.body
 
     private fun fetchHtml(url: String): String? = httpGet(url)
 

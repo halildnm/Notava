@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,9 @@ import com.music.bitchord.sharedui.resources.lyric_annotations_ai_active
 import com.music.bitchord.sharedui.resources.lyric_annotations_ai_ready
 import com.music.bitchord.sharedui.resources.lyric_annotations_switch_ai
 import com.music.bitchord.sharedui.resources.lyric_annotations_switch_genius
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 /** Iconic Genius yellow tint shared between highlighted lines and the toolbar disc. */
@@ -89,100 +92,146 @@ internal fun rememberLyricAnnotations(
     val aiActiveMsg = stringResource(Res.string.lyric_annotations_ai_active)
 
     val safeLines = lines.orEmpty()
-    val cached = remember(song.videoId, song.title, song.artist, safeLines, rev, supported) {
-        if (supported && safeLines.isNotEmpty()) {
-            host.cachedLyricAnnotations(song, safeLines)
-        } else {
-            null
-        }
-    }
-
-    var state by remember(song.videoId, safeLines) { mutableStateOf(cached) }
+    var state by remember(song.videoId, safeLines) { mutableStateOf<SongLyricAnnotations?>(null) }
     var loadingAi by remember(song.videoId) { mutableStateOf(false) }
 
-    LaunchedEffect(cached) {
-        if (cached != null) {
-            state = cached
+    val latestSong by rememberUpdatedState(song)
+    val latestLines by rememberUpdatedState(safeLines)
+    val latestState by rememberUpdatedState(state)
+    val latestLoadingAi by rememberUpdatedState(loadingAi)
+    val latestSupported by rememberUpdatedState(supported)
+    val latestOnNeedsAiProvider by rememberUpdatedState(onNeedsAiProvider)
+    val latestSwitchGeniusMsg by rememberUpdatedState(switchGeniusMsg)
+    val latestSwitchAiMsg by rememberUpdatedState(switchAiMsg)
+    val latestAiReadyMsg by rememberUpdatedState(aiReadyMsg)
+    val latestAiActiveMsg by rememberUpdatedState(aiActiveMsg)
+
+    // Project cached annotations off the main thread so SHA-256 fingerprinting
+    // never runs synchronously during composition.
+    LaunchedEffect(song.videoId, song.title, song.artist, safeLines, rev, supported) {
+        if (!supported || safeLines.isEmpty()) {
+            state = null
+            return@LaunchedEffect
+        }
+        val loaded = withContext(Dispatchers.Default) {
+            host.cachedLyricAnnotations(song, safeLines)
+        }
+        if (loaded != null) {
+            state = loaded
         }
     }
 
     // Silent keyless Genius lookup when Lyrics become active for this song.
     LaunchedEffect(song.videoId, safeLines, active, supported) {
         if (!supported || !active || safeLines.isEmpty()) return@LaunchedEffect
-        val current = host.cachedLyricAnnotations(song, safeLines)
+        val reqVideoId = song.videoId
+        val current = withContext(Dispatchers.Default) {
+            host.cachedLyricAnnotations(song, safeLines)
+        }
         if (current != null && current.geniusChecked) {
-            state = current
+            if (latestSong.videoId == reqVideoId) state = current
             return@LaunchedEffect
         }
         val fetched = host.loadGeniusLyricAnnotations(song, safeLines)
-        if (fetched != null) {
+        if (fetched != null && latestSong.videoId == reqVideoId) {
             state = fetched
         }
     }
 
-    val runAi: (Boolean) -> Unit = { force ->
-        if (supported && !loadingAi && safeLines.isNotEmpty()) {
-            loadingAi = true
-            scope.launch {
-                try {
-                    when (val res = host.generateAiLyricAnnotations(song, safeLines, forceRefresh = force)) {
-                        is LyricAnnotationsActionResult.Ready -> {
-                            state = res.annotations
-                            host.showMessage(aiReadyMsg)
+    val runAi = remember(host, scope) {
+        { force: Boolean ->
+            val reqSong = latestSong
+            val reqLines = latestLines
+            val reqVideoId = reqSong.videoId
+            if (latestSupported && !latestLoadingAi && reqLines.isNotEmpty()) {
+                loadingAi = true
+                scope.launch {
+                    try {
+                        val res = host.generateAiLyricAnnotations(reqSong, reqLines, forceRefresh = force)
+                        if (latestSong.videoId != reqVideoId) return@launch
+                        when (res) {
+                            is LyricAnnotationsActionResult.Ready -> {
+                                state = res.annotations
+                                host.showMessage(latestAiReadyMsg)
+                            }
+                            LyricAnnotationsActionResult.NeedsAiProvider -> {
+                                latestOnNeedsAiProvider()
+                            }
+                            is LyricAnnotationsActionResult.Failed -> {
+                                host.showMessage(res.message)
+                            }
+                            LyricAnnotationsActionResult.Unavailable -> Unit
                         }
-                        LyricAnnotationsActionResult.NeedsAiProvider -> {
-                            onNeedsAiProvider()
+                    } finally {
+                        if (latestSong.videoId == reqVideoId) {
+                            loadingAi = false
                         }
-                        is LyricAnnotationsActionResult.Failed -> {
-                            host.showMessage(res.message)
-                        }
-                        LyricAnnotationsActionResult.Unavailable -> Unit
-                    }
-                } finally {
-                    loadingAi = false
-                }
-            }
-        }
-    }
-
-    val switchToGenius: () -> Unit = {
-        if (supported && safeLines.isNotEmpty()) {
-            host.switchLyricAnnotationSource(song, safeLines, targetGenius = true)?.let {
-                state = it
-                host.showMessage(switchGeniusMsg)
-            }
-        }
-    }
-
-    val switchToAi: () -> Unit = {
-        val current = state
-        if (current != null && current.hasAi) {
-            host.switchLyricAnnotationSource(song, safeLines, targetGenius = false)?.let {
-                state = it
-                host.showMessage(switchAiMsg)
-            }
-        } else {
-            runAi(false)
-        }
-    }
-
-    val onDiscClick: () -> Unit = {
-        if (!loadingAi && safeLines.isNotEmpty()) {
-            val current = state
-            when {
-                current != null && current.hasGenius && current.hasAi -> {
-                    if (current.activeSource == LyricAnnotationOrigin.GENIUS) {
-                        switchToAi()
-                    } else {
-                        switchToGenius()
                     }
                 }
-                current != null && current.hasAi && !current.hasGenius -> {
-                    host.showMessage(aiActiveMsg)
+            }
+        }
+    }
+
+    val switchToGenius = remember(host, scope) {
+        {
+            val reqSong = latestSong
+            val reqLines = latestLines
+            val reqVideoId = reqSong.videoId
+            if (latestSupported && reqLines.isNotEmpty()) {
+                scope.launch {
+                    val switched = withContext(Dispatchers.Default) {
+                        host.switchLyricAnnotationSource(reqSong, reqLines, targetGenius = true)
+                    }
+                    if (switched != null && latestSong.videoId == reqVideoId) {
+                        state = switched
+                        host.showMessage(latestSwitchGeniusMsg)
+                    }
                 }
-                else -> {
-                    // Either Genius has notes (user wants to analyze/switch to AI) or Genius has none.
-                    runAi(false)
+            }
+        }
+    }
+
+    val switchToAi = remember(host, scope, runAi) {
+        {
+            val reqSong = latestSong
+            val reqLines = latestLines
+            val reqVideoId = reqSong.videoId
+            val current = latestState
+            if (current != null && current.hasAi) {
+                scope.launch {
+                    val switched = withContext(Dispatchers.Default) {
+                        host.switchLyricAnnotationSource(reqSong, reqLines, targetGenius = false)
+                    }
+                    if (switched != null && latestSong.videoId == reqVideoId) {
+                        state = switched
+                        host.showMessage(latestSwitchAiMsg)
+                    }
+                }
+            } else {
+                runAi(false)
+            }
+        }
+    }
+
+    val onDiscClick = remember(host, runAi, switchToAi, switchToGenius) {
+        {
+            if (!latestLoadingAi && latestLines.isNotEmpty()) {
+                val current = latestState
+                when {
+                    current != null && current.hasGenius && current.hasAi -> {
+                        if (current.activeSource == LyricAnnotationOrigin.GENIUS) {
+                            switchToAi()
+                        } else {
+                            switchToGenius()
+                        }
+                    }
+                    current != null && current.hasAi && !current.hasGenius -> {
+                        host.showMessage(latestAiActiveMsg)
+                    }
+                    else -> {
+                        // Either Genius has notes (user wants to analyze/switch to AI) or Genius has none.
+                        runAi(false)
+                    }
                 }
             }
         }

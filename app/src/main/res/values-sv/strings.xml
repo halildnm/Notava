@@ -1867,4 +1867,16 @@
     <string name="ai_lyric_switch_to_ai">Analysera med AI</string>
     <string name="ai_lyric_switch_to_genius">Genius-anteckning</string>
     <string name="ai_lyric_jump_to_line">Hoppa till raden</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ &amp; Smarta mixar</string>
+    <string name="ai_dj_smart_mixes_subtitle">Promptbaserade DJ-flöden &amp; snabba lokala mixar</string>
+    <string name="ai_dj_inspect_dna">Visa DNA</string>
+    <string name="player_section">Spelare</string>
+    <string name="lyrics">Låttexter</string>
+    <string name="settings_cat_playback">Ljud &amp; uppspelning</string>
+    <string name="settings_cat_appearance">Utseende &amp; spelare</string>
+    <string name="settings_cat_lyrics_language">Låttexter &amp; språk</string>
+    <string name="settings_cat_content">Hem &amp; innehåll</string>
+    <string name="settings_cat_library_storage">Nedladdningar, lokalt &amp; lagring</string>
+    <string name="settings_cat_data_advanced">Data, säkerhetskopia &amp; avancerat</string>
 </resources>

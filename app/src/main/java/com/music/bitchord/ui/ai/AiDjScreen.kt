@@ -26,17 +26,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -51,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +63,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -83,7 +91,11 @@ import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.playlist.SmartPlaylistEngine
+import com.music.bitchord.data.playlist.SmartPlaylistKind
+import com.music.bitchord.data.playlist.SmartPlaylistResult
 import com.music.bitchord.ui.MainViewModel
+import com.music.bitchord.ui.clipdiscover.MusicDnaSheet
 import kotlinx.coroutines.launch
 
 private data class QuickVibePreset(
@@ -101,18 +113,57 @@ private val QUICK_VIBE_PRESETS = listOf(
 )
 
 /**
- * Full-screen Notava AI DJ Studio route hosted inside MainActivity's page stack.
+ * Lightweight process-scoped holder keyed by [RouteEntry.id] so navigating
+ * to an album/artist detail screen and returning preserves the active AI DJ
+ * session and prevents duplicate auto-triggered LLM calls.
+ */
+internal data class AiDjRouteUiState(
+    val promptText: String,
+    val seedSong: Song?,
+    val useTasteDna: Boolean,
+    val flowPreference: AiDjFlowPreference,
+    val activeSession: AiDjSession?,
+    val autoTriggered: Boolean,
+    val selectedSmartKind: SmartPlaylistKind?,
+)
+
+internal object AiDjRouteStateHolder {
+    private const val MAX_ENTRIES = 8
+    private val map = LinkedHashMap<Long, AiDjRouteUiState>(MAX_ENTRIES, 0.75f, true)
+
+    @Synchronized
+    fun get(routeId: Long): AiDjRouteUiState? = map[routeId]
+
+    @Synchronized
+    fun put(routeId: Long, state: AiDjRouteUiState) {
+        map[routeId] = state
+        while (map.size > MAX_ENTRIES) {
+            val oldest = map.keys.firstOrNull() ?: break
+            map.remove(oldest)
+        }
+    }
+
+    @Synchronized
+    fun clearForTest() {
+        map.clear()
+    }
+}
+
+/**
+ * Unified Notava AI DJ & Smart Mixes hub hosted inside MainActivity's page stack.
  *
- * Accepts natural-language vibe prompts (TR/EN), optionally anchors to a seed
- * song and the user's on-device Music DNA, curates via Gemini / OpenAI-compatible
- * (Ollama/OpenRouter/Groq) / zero-key on-device engine, resolves playable tracks,
- * applies Camelot/DJ flow ordering, and supports 1-tap refinements.
+ * Combines:
+ * - Natural-language AI DJ studio (prompt, Music DNA toggle + inspect sheet, DJ flow, 1-tap refinements)
+ * - 4 instant on-device Smart Mixes (Never Skipped, Forgotten Gems, Night Mode, Morning Energy)
+ * - Recent AI DJ session history
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiDjRouteHost(
+    routeId: Long = 0L,
     initialPrompt: String?,
     initialSeedSong: Song?,
+    initialSmartKind: SmartPlaylistKind? = null,
     viewModel: MainViewModel,
     contentPadding: PaddingValues,
     onPlaySongs: (songs: List<Song>, startIndex: Int, title: String) -> Unit,
@@ -128,16 +179,58 @@ fun AiDjRouteHost(
     val providerLabel = remember(keyRev) { AiKeyStore.activeProviderDisplayLabel() }
     val recentSessions by AiDjHistoryStore.sessions.collectAsStateWithLifecycle()
 
-    var promptText by remember(initialPrompt) { mutableStateOf(initialPrompt.orEmpty()) }
-    var seedSong by remember(initialSeedSong) { mutableStateOf(initialSeedSong) }
-    var useTasteDna by remember { mutableStateOf(true) }
-    var flowPreference by remember { mutableStateOf(AiDjFlowPreference.AUTO) }
+    val savedState = remember(routeId) { if (routeId != 0L) AiDjRouteStateHolder.get(routeId) else null }
+
+    var promptText by remember(routeId) { mutableStateOf(savedState?.promptText ?: initialPrompt.orEmpty()) }
+    var seedSong by remember(routeId) { mutableStateOf(savedState?.seedSong ?: initialSeedSong) }
+    var useTasteDna by remember(routeId) { mutableStateOf(savedState?.useTasteDna ?: true) }
+    var flowPreference by remember(routeId) { mutableStateOf(savedState?.flowPreference ?: AiDjFlowPreference.AUTO) }
+    var activeSession by remember(routeId) { mutableStateOf(savedState?.activeSession) }
+    var autoTriggered by remember(routeId) { mutableStateOf(savedState?.autoTriggered ?: false) }
+    var selectedSmartKind by remember(routeId) { mutableStateOf(savedState?.selectedSmartKind ?: initialSmartKind) }
 
     var generating by remember { mutableStateOf(false) }
     var stage by remember { mutableStateOf(AiDjStage.ANALYZING_INTENT) }
-    var activeSession by remember { mutableStateOf<AiDjSession?>(null) }
     var savingPlaylist by remember { mutableStateOf(false) }
-    var autoTriggered by remember(initialPrompt, initialSeedSong) { mutableStateOf(false) }
+    var showMusicDna by remember { mutableStateOf(false) }
+
+    // Instant local Smart Mixes (loaded asynchronously on entry and on manual refresh).
+    var smartMixes by remember { mutableStateOf<List<SmartPlaylistResult>>(emptyList()) }
+    var smartMixesLoading by remember { mutableStateOf(true) }
+    var smartMixRefreshNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(smartMixRefreshNonce) {
+        smartMixesLoading = true
+        smartMixes = SmartPlaylistEngine.buildAllLive()
+        smartMixesLoading = false
+    }
+
+    // Keep route state persisted across back-stack excursions to detail pages.
+    LaunchedEffect(
+        routeId,
+        promptText,
+        seedSong,
+        useTasteDna,
+        flowPreference,
+        activeSession,
+        autoTriggered,
+        selectedSmartKind,
+    ) {
+        if (routeId != 0L) {
+            AiDjRouteStateHolder.put(
+                routeId,
+                AiDjRouteUiState(
+                    promptText = promptText,
+                    seedSong = seedSong,
+                    useTasteDna = useTasteDna,
+                    flowPreference = flowPreference,
+                    activeSession = activeSession,
+                    autoTriggered = autoTriggered,
+                    selectedSmartKind = selectedSmartKind,
+                ),
+            )
+        }
+    }
 
     fun runGeneration(
         effectivePrompt: String = promptText,
@@ -146,31 +239,39 @@ fun AiDjRouteHost(
         if (generating) return
         if (effectivePrompt.isBlank() && seedSong == null) return
         keyboard?.hide()
+        selectedSmartKind = null
         generating = true
         stage = AiDjStage.ANALYZING_INTENT
         val prev = activeSession
         scope.launch {
-            val result = AiDjRepository.generateSession(
-                prompt = effectivePrompt,
-                seedSong = seedSong,
-                useTasteDna = useTasteDna,
-                flowPreference = flowPreference,
-                refinement = refinement,
-                previousSession = prev,
-                onStage = { stage = it },
-            )
-            activeSession = result
-            generating = false
+            try {
+                val result = AiDjRepository.generateSession(
+                    prompt = effectivePrompt,
+                    seedSong = seedSong,
+                    useTasteDna = useTasteDna,
+                    flowPreference = flowPreference,
+                    refinement = refinement,
+                    previousSession = prev,
+                    onStage = { stage = it },
+                )
+                activeSession = result
+            } finally {
+                generating = false
+            }
         }
     }
 
     // Automatically generate on entry when launched from a song ("Start AI DJ flow") or vibe chip.
-    LaunchedEffect(initialPrompt, initialSeedSong) {
+    LaunchedEffect(routeId, initialPrompt, initialSeedSong) {
         if (!autoTriggered && (!initialPrompt.isNullOrBlank() || initialSeedSong != null)) {
             autoTriggered = true
             runGeneration(effectivePrompt = initialPrompt.orEmpty())
         }
     }
+
+    val activeSmartKind = selectedSmartKind
+    val activeSmartResult = activeSmartKind?.let { kind -> smartMixes.firstOrNull { it.kind == kind } }
+    val activeSmartSongs = activeSmartResult?.songs.orEmpty()
 
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         LazyColumn(
@@ -256,7 +357,7 @@ fun AiDjRouteHost(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    // Compact controls row: Music DNA toggle, DJ Flow selector, AI Provider settings
+                    // Compact controls row: Music DNA toggle + inspect pill, DJ Flow selector, AI Provider settings
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -266,6 +367,31 @@ fun AiDjRouteHost(
                             selected = useTasteDna,
                             onClick = { useTasteDna = !useTasteDna },
                         )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(100.dp))
+                                .clickable { showMusicDna = true }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = stringResource(R.string.clip_discover_dna_title),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.ai_dj_inspect_dna),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         TogglePill(
                             label = stringResource(flowLabelRes(flowPreference)),
                             selected = flowPreference != AiDjFlowPreference.AUTO,
@@ -365,7 +491,54 @@ fun AiDjRouteHost(
                 }
             }
 
-            // 3. Live generation progress indicator
+            // 3. Instant local Smart Mixes horizontal strip
+            item(key = "dj_instant_mixes") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.smart_playlists_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        IconButton(
+                            onClick = { smartMixRefreshNonce++ },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.refresh),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(SmartPlaylistKind.entries, key = { it.name }) { kind ->
+                            val count = smartMixes.firstOrNull { it.kind == kind }?.songs?.size ?: 0
+                            InstantSmartMixCard(
+                                kind = kind,
+                                count = count,
+                                selected = kind == activeSmartKind,
+                                onClick = {
+                                    selectedSmartKind = if (selectedSmartKind == kind) null else kind
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Live generation progress indicator
             if (generating) {
                 item(key = "dj_loading") {
                     Row(
@@ -392,9 +565,82 @@ fun AiDjRouteHost(
                 }
             }
 
-            // 4. Active session result
+            // 5a. Selected Instant Smart Mix panel (when a local mix card is active)
+            if (activeSmartKind != null && !generating) {
+                item(key = "smart_mix_panel_${activeSmartKind.name}") {
+                    val activeMixTitle = smartMixTitle(activeSmartKind)
+                    InstantSmartMixHeader(
+                        kind = activeSmartKind,
+                        songs = activeSmartSongs,
+                        saving = savingPlaylist,
+                        onPlay = {
+                            if (activeSmartSongs.isNotEmpty()) {
+                                onPlaySongs(activeSmartSongs, 0, activeMixTitle)
+                            }
+                        },
+                        onShuffle = {
+                            if (activeSmartSongs.isNotEmpty()) {
+                                onPlaySongs(activeSmartSongs.shuffled(), 0, activeMixTitle)
+                            }
+                        },
+                        onQueue = {
+                            if (activeSmartSongs.isNotEmpty()) onQueueSongs(activeSmartSongs)
+                        },
+                        onSavePlaylist = {
+                            if (activeSmartSongs.isNotEmpty() && !savingPlaylist) {
+                                savingPlaylist = true
+                                viewModel.createPlaylistWithVideoIds(
+                                    title = activeMixTitle,
+                                    privacy = PlaylistPrivacy.PRIVATE,
+                                    videoIds = activeSmartSongs.map { it.videoId },
+                                    songs = activeSmartSongs,
+                                ) { _, createdTitle, _ ->
+                                    savingPlaylist = false
+                                    onShowNotice(context.getString(R.string.smart_playlist_saved, createdTitle))
+                                }
+                            }
+                        },
+                        onClose = { selectedSmartKind = null },
+                    )
+                }
+
+                if (smartMixesLoading) {
+                    item(key = "smart_mix_loading") {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(100.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                        }
+                    }
+                } else if (activeSmartSongs.isEmpty()) {
+                    item(key = "smart_mix_empty") {
+                        Text(
+                            text = stringResource(R.string.smart_playlist_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        )
+                    }
+                } else {
+                    itemsIndexed(
+                        items = activeSmartSongs,
+                        key = { idx, s -> "sm_${activeSmartKind.name}_${s.videoId}_$idx" },
+                    ) { idx, song ->
+                        val activeMixTitle = smartMixTitle(activeSmartKind)
+                        InstantSmartMixTrackRow(
+                            song = song,
+                            onClick = { onPlaySongs(activeSmartSongs, idx, activeMixTitle) },
+                        )
+                    }
+                }
+            }
+
+            // 5b. Active AI DJ session result (when not viewing a local Smart Mix)
             val session = activeSession
-            if (session != null && !generating) {
+            if (activeSmartKind == null && session != null && !generating) {
                 item(key = "dj_session_header_${session.id}") {
                     SessionSummaryCard(
                         session = session,
@@ -452,17 +698,22 @@ fun AiDjRouteHost(
                             onClick = { onPlaySongs(session.songs(), idx, session.title) },
                             onRemove = {
                                 val remaining = session.entries.filterIndexed { i, _ -> i != idx }
-                                val updated = session.copy(entries = remaining)
-                                activeSession = updated
-                                AiDjHistoryStore.save(updated)
+                                if (remaining.isEmpty()) {
+                                    activeSession = null
+                                    AiDjHistoryStore.delete(session.id)
+                                } else {
+                                    val updated = session.copy(entries = remaining)
+                                    activeSession = updated
+                                    AiDjHistoryStore.save(updated)
+                                }
                             },
                         )
                     }
                 }
             }
 
-            // 5. Recent AI DJ sessions history
-            val historyToShow = recentSessions.filter { it.id != activeSession?.id }
+            // 6. Recent AI DJ sessions history
+            val historyToShow = recentSessions.filter { it.id != activeSession?.id && it.entries.isNotEmpty() }
             if (historyToShow.isNotEmpty()) {
                 item(key = "dj_history_heading") {
                     Row(
@@ -491,6 +742,7 @@ fun AiDjRouteHost(
                     RecentAiDjSessionRow(
                         session = saved,
                         onOpen = {
+                            selectedSmartKind = null
                             promptText = saved.prompt
                             activeSession = saved
                         },
@@ -498,6 +750,10 @@ fun AiDjRouteHost(
                     )
                 }
             }
+        }
+
+        if (showMusicDna) {
+            MusicDnaSheet(onDismiss = { showMusicDna = false })
         }
     }
 }
@@ -915,4 +1171,236 @@ private fun refinementLabelRes(ref: AiDjRefinement): Int = when (ref) {
     AiDjRefinement.MORE_FAMILIAR -> R.string.ai_dj_refine_familiar
     AiDjRefinement.MORE_TURKISH -> R.string.ai_dj_refine_turkish
     AiDjRefinement.HARMONIC_ORDER -> R.string.ai_dj_refine_harmonic
+}
+
+@Composable
+private fun InstantSmartMixCard(
+    kind: SmartPlaylistKind,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val (colors, icon) = smartMixStyle(kind)
+    Box(
+        modifier = Modifier
+            .width(152.dp)
+            .height(98.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(colors))
+            .border(
+                width = if (selected) 2.dp else 0.5.dp,
+                color = if (selected) Color.White else Color.White.copy(alpha = 0.22f),
+                shape = RoundedCornerShape(16.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp),
+            )
+            Column {
+                Text(
+                    text = smartMixTitle(kind),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.smart_playlist_track_count, count),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.85f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstantSmartMixHeader(
+    kind: SmartPlaylistKind,
+    songs: List<Song>,
+    saving: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onQueue: () -> Unit,
+    onSavePlaylist: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val hasSongs = songs.isNotEmpty()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = smartMixTitle(kind),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = smartMixSubtitle(kind),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.close),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                enabled = hasSongs,
+                onClick = onPlay,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.play), maxLines = 1)
+            }
+            OutlinedButton(
+                enabled = hasSongs,
+                onClick = onShuffle,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.shuffle), maxLines = 1)
+            }
+            IconButton(
+                enabled = hasSongs,
+                onClick = onQueue,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = stringResource(R.string.add_to_queue),
+                )
+            }
+            IconButton(
+                enabled = hasSongs && !saving,
+                onClick = onSavePlaylist,
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) {
+                if (saving) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.BookmarkAdd,
+                        contentDescription = stringResource(R.string.smart_playlist_save_copy),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstantSmartMixTrackRow(
+    song: Song,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
+            .clickable(onClick = onClick)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = song.thumbnailUrl?.artworkAt(ROW_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song.artist,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        song.durationText?.takeIf { it.isNotBlank() }?.let { dur ->
+            Text(
+                text = dur,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 6.dp),
+            )
+        }
+    }
+}
+
+private fun smartMixStyle(kind: SmartPlaylistKind): Pair<List<Color>, ImageVector> = when (kind) {
+    SmartPlaylistKind.NEVER_SKIPPED -> listOf(Color(0xFF8E24AA), Color(0xFFE91E63)) to Icons.Rounded.Favorite
+    SmartPlaylistKind.FORGOTTEN_GEMS -> listOf(Color(0xFF00695C), Color(0xFF26A69A)) to Icons.Rounded.AutoAwesome
+    SmartPlaylistKind.NIGHT_MODE -> listOf(Color(0xFF1A237E), Color(0xFF3949AB)) to Icons.Rounded.Bedtime
+    SmartPlaylistKind.MORNING_ENERGY -> listOf(Color(0xFFEF6C00), Color(0xFFFFA726)) to Icons.Rounded.WbSunny
+}
+
+@Composable
+private fun smartMixTitle(kind: SmartPlaylistKind): String = when (kind) {
+    SmartPlaylistKind.NEVER_SKIPPED -> stringResource(R.string.smart_playlist_never_skipped)
+    SmartPlaylistKind.FORGOTTEN_GEMS -> stringResource(R.string.smart_playlist_forgotten_gems)
+    SmartPlaylistKind.NIGHT_MODE -> stringResource(R.string.smart_playlist_night_mode)
+    SmartPlaylistKind.MORNING_ENERGY -> stringResource(R.string.smart_playlist_morning_energy)
+}
+
+@Composable
+private fun smartMixSubtitle(kind: SmartPlaylistKind): String = when (kind) {
+    SmartPlaylistKind.NEVER_SKIPPED -> stringResource(R.string.smart_playlist_never_skipped_desc)
+    SmartPlaylistKind.FORGOTTEN_GEMS -> stringResource(R.string.smart_playlist_forgotten_gems_desc)
+    SmartPlaylistKind.NIGHT_MODE -> stringResource(R.string.smart_playlist_night_mode_desc)
+    SmartPlaylistKind.MORNING_ENERGY -> stringResource(R.string.smart_playlist_morning_energy_desc)
 }

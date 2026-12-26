@@ -2000,4 +2000,16 @@
     <string name="ai_lyric_switch_to_ai">วิเคราะห์ด้วย AI</string>
     <string name="ai_lyric_switch_to_genius">คำอธิบาย Genius</string>
     <string name="ai_lyric_jump_to_line">ไปที่ท่อนนี้</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ และสมาร์ตมิกซ์</string>
+    <string name="ai_dj_smart_mixes_subtitle">เพลย์ลิสต์ DJ จากคำสั่งและมิกซ์ในเครื่องทันที</string>
+    <string name="ai_dj_inspect_dna">ดู DNA</string>
+    <string name="player_section">เครื่องเล่น</string>
+    <string name="lyrics">เนื้อเพลง</string>
+    <string name="settings_cat_playback">เสียงและการเล่น</string>
+    <string name="settings_cat_appearance">รูปลักษณ์และเครื่องเล่น</string>
+    <string name="settings_cat_lyrics_language">เนื้อเพลงและภาษา</string>
+    <string name="settings_cat_content">หน้าแรกและเนื้อหา</string>
+    <string name="settings_cat_library_storage">ดาวน์โหลด ไฟล์ในเครื่อง และพื้นที่เก็บข้อมูล</string>
+    <string name="settings_cat_data_advanced">ข้อมูล สำรองข้อมูล และขั้นสูง</string>
 </resources>

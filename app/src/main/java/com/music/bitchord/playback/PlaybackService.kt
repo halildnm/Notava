@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.SystemClock
 import com.music.bitchord.data.TelemetryProvenance
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import android.util.Log
@@ -1070,24 +1071,33 @@ class PlaybackService : MediaLibraryService() {
     )
 
     /**
-     * The BitChord watch app as the speaker — the same model as Cast: the phone
+     * The Notava watch app as the speaker — the same model as Cast: the phone
      * keeps the queue paused, the watch plays it and owns the clock. See
      * [WearBridge.createSpeaker].
      */
     private val watchSpeaker by lazy {
-        WearBridge.createSpeaker(this, scope, localPlayer = { player }, onChanged = { publishWidgetState() })
-    }
-
-    /**
-     * The BitChord desktop app on the same network as the speaker — Cast's
-     * model again, over BitChord Connect. See [com.music.bitchord.connect.PcSpeaker].
-     */
-    private val pcSpeaker by lazy {
-        com.music.bitchord.connect.LanConnect.createSpeaker(localPlayer = { player }, onChanged = { publishWidgetState() })
+        WearBridge.createSpeaker(
+            this,
+            scope,
+            localPlayer = { player },
+            onChanged = {
+                publishWidgetState()
+                wakePlaybackLoops()
+            },
+        )
     }
 
     /** Every remote speaker, as the one the session player reports. */
-    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker, pcSpeaker)) }
+    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker)) }
+
+    /** Conflated wake signals so watchDirectWindow and reportProgress sleep at 0% CPU when paused. */
+    private val directWindowWake = Channel<Unit>(Channel.CONFLATED)
+    private val progressWake = Channel<Unit>(Channel.CONFLATED)
+
+    private fun wakePlaybackLoops() {
+        directWindowWake.trySend(Unit)
+        progressWake.trySend(Unit)
+    }
 
     /**
      * Binds playback to a Listen Together party, when there is one.
@@ -1249,6 +1259,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            wakePlaybackLoops()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
@@ -1370,6 +1381,7 @@ class PlaybackService : MediaLibraryService() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            wakePlaybackLoops()
             val exoPlayer = player ?: return
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 invalidateQueueUndo()
@@ -1383,6 +1395,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            wakePlaybackLoops()
             invalidateQueueUndo()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
@@ -4629,13 +4642,11 @@ class PlaybackService : MediaLibraryService() {
         // Match the player UI: update both surfaces immediately, then reconcile
         // the optimistic state with YouTube in the background.
         LikeState.set(videoId, target)
-        com.music.bitchord.connect.LanConnect.announceLike(videoId, target)
         refreshCustomLayouts()
         favoriteActionJob = scope.launch {
             YtMusicRepository.rate(videoId, target)
                 .onFailure {
                     LikeState.set(videoId, previous)
-                    com.music.bitchord.connect.LanConnect.announceLike(videoId, previous)
                     refreshCustomLayouts()
                     TrackLog.w("BitChord", "notification favorite failed: ${it.message}", about = videoId)
                 }
@@ -4663,11 +4674,17 @@ class PlaybackService : MediaLibraryService() {
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
         .setHandleAudioBecomingNoisy(ownsSession)
-        // Keeps the CPU awake while this player is playing. Normal output gets
-        // that from Android's audio server, but direct USB and AAudio exclusive
-        // feed the DAC from this process, and without it a screen-off phone
-        // suspends mid-track and the stream underruns.
-        .setWakeMode(C.WAKE_MODE_LOCAL)
+        // Normal output already stays awake via Android's audio server; only
+        // direct USB / AAudio exclusive bit-perfect modes feed the DAC from
+        // this process and need an explicit local wakelock. Players are rebuilt
+        // whenever bitPerfectMode changes.
+        .setWakeMode(
+            if (AppSettings.bitPerfectMode.value != BitPerfectMode.OFF) {
+                C.WAKE_MODE_LOCAL
+            } else {
+                C.WAKE_MODE_NONE
+            },
+        )
         // Back restarts the track once you're this far into it; only a
         // press before that steps to the previous one.
         .setMaxSeekToPreviousPositionMs(BACK_RESTARTS_AFTER_MS)
@@ -4698,6 +4715,7 @@ class PlaybackService : MediaLibraryService() {
         incoming.addListener(playbackListener)
         incoming.addAnalyticsListener(formatListener)
         adoptFormatOf(incoming)
+        wakePlaybackLoops()
 
         switchSessionPlayer(incoming, requireNotNull(crossfade))
 
@@ -7917,11 +7935,19 @@ class PlaybackService : MediaLibraryService() {
     /** When the listener last seeked, so [driveDirectWindow] can tell a scrub from playback. */
     private var lastSeekAt = 0L
 
-    /** Ticks [driveDirectWindow] for as long as the service runs. */
+    /** Ticks [driveDirectWindow] while playing with Direct Source Stream active; parks when idle/paused. */
     private fun watchDirectWindow() {
+        scope.launch {
+            AppSettings.directSourceStream.collect { directWindowWake.trySend(Unit) }
+        }
         scope.launch {
             while (isActive) {
                 driveDirectWindow()
+                val exoPlayer = player
+                if (exoPlayer == null || !exoPlayer.isPlaying || !DirectSourceGate.isActive()) {
+                    directWindowWake.receive()
+                    continue
+                }
                 delay(DIRECT_WINDOW_STEP_MS)
             }
         }
@@ -7986,6 +8012,9 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun reportProgress() {
         scope.launch {
+            CastController.state.collect { progressWake.trySend(Unit) }
+        }
+        scope.launch {
             // Whether the last tick counted listening on a remote speaker: see below.
             var remoteSampling = false
             while (isActive) {
@@ -8042,6 +8071,10 @@ class PlaybackService : MediaLibraryService() {
                 } else if (remoteSampling) {
                     remoteSampling = false
                     ListeningRecorder.onStopped()
+                }
+                if (player?.isPlaying != true && !speakers.active) {
+                    progressWake.receive()
+                    continue
                 }
                 delay(PROGRESS_SAMPLE_MS)
             }
@@ -9396,7 +9429,6 @@ class PlaybackService : MediaLibraryService() {
         queueUndoMutationSettled = null
         WearBridge.attachStreams(null)
         WearBridge.releaseSpeaker()
-        com.music.bitchord.connect.LanConnect.releaseSpeaker()
         // Let go of the receiver's player but leave its session alone: a
         // service that idles out while casting is not the listener choosing to
         // stop, and the next one picks the session up where it was.

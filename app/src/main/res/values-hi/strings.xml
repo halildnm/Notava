@@ -2023,4 +2023,16 @@
     <string name="ai_lyric_switch_to_ai">AI से विश्लेषण करें</string>
     <string name="ai_lyric_switch_to_genius">Genius नोट</string>
     <string name="ai_lyric_jump_to_line">इस पंक्ति पर जाएँ</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ और स्मार्ट मिक्स</string>
+    <string name="ai_dj_smart_mixes_subtitle">प्रॉम्प्ट-आधारित DJ फ़्लो और तुरंत लोकल मिक्स</string>
+    <string name="ai_dj_inspect_dna">DNA देखें</string>
+    <string name="player_section">प्लेयर</string>
+    <string name="lyrics">बोल</string>
+    <string name="settings_cat_playback">ऑडियो और प्लेबैक</string>
+    <string name="settings_cat_appearance">रूप और प्लेयर</string>
+    <string name="settings_cat_lyrics_language">बोल और भाषा</string>
+    <string name="settings_cat_content">होम और सामग्री</string>
+    <string name="settings_cat_library_storage">डाउनलोड, लोकल और स्टोरेज</string>
+    <string name="settings_cat_data_advanced">डेटा, बैकअप और उन्नत</string>
 </resources>

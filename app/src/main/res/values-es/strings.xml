@@ -2000,4 +2000,16 @@
     <string name="ai_lyric_switch_to_ai">Analizar con IA</string>
     <string name="ai_lyric_switch_to_genius">Nota de Genius</string>
     <string name="ai_lyric_jump_to_line">Ir a esta línea</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">DJ IA y Mezclas Inteligentes</string>
+    <string name="ai_dj_smart_mixes_subtitle">Sesiones de DJ con prompts y mezclas locales al instante</string>
+    <string name="ai_dj_inspect_dna">Ver ADN</string>
+    <string name="player_section">Reproductor</string>
+    <string name="lyrics">Letras</string>
+    <string name="settings_cat_playback">Audio y reproducción</string>
+    <string name="settings_cat_appearance">Apariencia y reproductor</string>
+    <string name="settings_cat_lyrics_language">Letras e idioma</string>
+    <string name="settings_cat_content">Inicio y contenido</string>
+    <string name="settings_cat_library_storage">Descargas, local y almacenamiento</string>
+    <string name="settings_cat_data_advanced">Datos, copias y avanzado</string>
 </resources>

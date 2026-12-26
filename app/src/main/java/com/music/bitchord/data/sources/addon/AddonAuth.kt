@@ -89,6 +89,8 @@ object AddonAuth {
         fun raise(): Nothing = throw if (transient) AddonUnavailable(message) else AddonException(message)
     }
 
+    @Volatile private var appContext: Context? = null
+    @Volatile private var prefsLoaded = false
     @Volatile private var prefs: SharedPreferences? = null
 
     /**
@@ -108,8 +110,20 @@ object AddonAuth {
     /** `host|tokenHash` to (made at, header value). */
     private val proofs = ConcurrentHashMap<String, Pair<Long, String>>()
 
-    /** Restores the last token, so a process restart doesn't cost a fresh attestation. */
+    /**
+     * Stores the application context; encrypted prefs are opened lazily on first
+     * addon auth or tester-code access so cold start avoids 2 Keystore round-trips
+     * when no verified addon is used (including all FOSS builds).
+     */
     fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    @Synchronized
+    private fun ensureLoaded() {
+        if (prefsLoaded) return
+        val context = appContext ?: return
+        prefsLoaded = true
         // Both stores hold credentials: a tester code is a long-lived account
         // credential, and the token is a hardware-bound bearer. They go through
         // the same Keystore-backed store as the YouTube cookie, with the legacy
@@ -148,6 +162,7 @@ object AddonAuth {
     suspend fun headersFor(host: String, rejectedToken: String? = null): Map<String, String> {
         val normalized = normalizeHost(host)
         testHeaders?.let { return it(normalized, rejectedToken) }
+        ensureLoaded()
         repeat(2) {
             val current = session(rejectedToken)
             try {
@@ -158,7 +173,7 @@ object AddonAuth {
                 drop(current)
             }
         }
-        throw AddonException("BitChord couldn't use this device's secure key store")
+        throw AddonException("Notava couldn't use this device's secure key store")
     }
 
     /**
@@ -184,7 +199,10 @@ object AddonAuth {
      * for display: the hidden field in the app-language dialog only replaces
      * or removes it.
      */
-    fun hasTesterCode(): Boolean = !testerPrefs?.getString(TESTER_KEY, null).isNullOrEmpty()
+    fun hasTesterCode(): Boolean {
+        ensureLoaded()
+        return !testerPrefs?.getString(TESTER_KEY, null).isNullOrEmpty()
+    }
 
     /**
      * Saves (or with blank, removes) the tester code sent with each
@@ -196,6 +214,7 @@ object AddonAuth {
      * 15-minute backoff from the last "no".
      */
     fun setTesterCode(raw: String?) {
+        ensureLoaded()
         val code = normalizeTesterCode(raw)
         testerPrefs?.edit()?.apply { if (code.isEmpty()) remove(TESTER_KEY) else putString(TESTER_KEY, code) }?.apply()
         refusal = null
@@ -212,8 +231,8 @@ object AddonAuth {
     /** What to tell the listener when an addon refused credentials that were sent. */
     fun rejectionMessage(code: String?): String = when (code) {
         "stale_proof" -> "This addon rejected the request because this phone's clock is wrong"
-        "unavailable" -> "This addon couldn't check BitChord's verification right now"
-        else -> "This addon didn't accept BitChord's verification" + (code?.let { " ($it)" } ?: "")
+        "unavailable" -> "This addon couldn't check Notava's verification right now"
+        else -> "This addon didn't accept Notava's verification" + (code?.let { " ($it)" } ?: "")
     }
 
     // ── Session ───────────────────────────────────────────────────────────
@@ -235,7 +254,7 @@ object AddonAuth {
                 Refusal(e.message ?: "Verification refused", System.currentTimeMillis() + e.backoffMs, transient = false)
                     .also { refusal = it }.raise()
             } catch (e: Exception) {
-                val message = "Couldn't reach BitChord's addon verification service"
+                val message = "Couldn't reach Notava's addon verification service"
                 TrackLog.w(TAG, "addon auth: $message", e)
                 Refusal(message, System.currentTimeMillis() + TRANSIENT_BACKOFF_MS, transient = true)
                     .also { refusal = it }.raise()
@@ -283,7 +302,7 @@ object AddonAuth {
 
     private suspend fun attest(): Session = withContext(Dispatchers.IO) {
         val base = BuildConfig.ADDON_AUTH_URL
-        if (base.isBlank()) throw AttestRefused("This build of BitChord has no addon verification service configured")
+        if (base.isBlank()) throw AttestRefused("This build of Notava has no addon verification service configured")
         val started = System.currentTimeMillis()
         val challenge = json.decodeFromString<ChallengeResponse>(call(Request.Builder().url("$base/v1/challenge").build()))
         // NTP-style midpoint: the proof's timestamp is checked against the addon's
@@ -295,7 +314,7 @@ object AddonAuth {
             generateAttestedKey(alias, Base64.getUrlDecoder().decode(challenge.challenge))
         } catch (e: Exception) {
             deleteKey(alias)
-            throw AttestRefused("This device can't prove it is running the official BitChord app (no hardware key attestation)")
+            throw AttestRefused("This device can't prove it is running the official Notava app (no hardware key attestation)")
         }
         try {
             val body = json.encodeToString(
@@ -330,7 +349,7 @@ object AddonAuth {
                     // Fixable by updating rather than waiting: check again soon after.
                     val backoff = if (error?.error == "outdated_app") TRANSIENT_BACKOFF_MS else REFUSED_BACKOFF_MS
                     throw AttestRefused(
-                        "BitChord couldn't verify this device: " + (error?.message?.ifBlank { null } ?: "HTTP ${response.code}"),
+                        "Notava couldn't verify this device: " + (error?.message?.ifBlank { null } ?: "HTTP ${response.code}"),
                         backoff,
                     )
                 }

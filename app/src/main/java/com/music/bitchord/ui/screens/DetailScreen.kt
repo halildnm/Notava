@@ -619,7 +619,7 @@ fun DetailScreen(
                 }
             }
 
-            if (!isArtist && (onOpenClipDiscover != null || onOpenPlaylistStudio != null)) {
+            if (!isArtist && onOpenPlaylistStudio != null) {
                 item(key = "clip_discover_btn") {
                     Row(
                         modifier = Modifier
@@ -629,69 +629,35 @@ fun DetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (onOpenClipDiscover != null) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(percent = 50))
-                                    .background(palette.elevated.copy(alpha = 0.85f))
-                                    .border(
-                                        width = 0.5.dp,
-                                        color = palette.onBackground.copy(alpha = 0.14f),
-                                        shape = RoundedCornerShape(percent = 50),
-                                    )
-                                    .clickable(onClick = onOpenClipDiscover)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.GraphicEq,
-                                    contentDescription = null,
-                                    tint = palette.onBackground,
-                                    modifier = Modifier.size(18.dp),
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(percent = 50))
+                                .background(palette.accent.copy(alpha = 0.22f))
+                                .border(
+                                    width = 0.5.dp,
+                                    color = palette.accent.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(percent = 50),
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.clip_discover_playlist_button),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = palette.onBackground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        if (onOpenPlaylistStudio != null) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(if (onOpenClipDiscover != null) 0.85f else 1f)
-                                    .clip(RoundedCornerShape(percent = 50))
-                                    .background(palette.accent.copy(alpha = 0.22f))
-                                    .border(
-                                        width = 0.5.dp,
-                                        color = palette.accent.copy(alpha = 0.45f),
-                                        shape = RoundedCornerShape(percent = 50),
-                                    )
-                                    .clickable(onClick = onOpenPlaylistStudio)
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = palette.onBackground,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.playlist_studio_button),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = palette.onBackground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
+                                .clickable(onClick = onOpenPlaylistStudio)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = palette.onBackground,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.playlist_studio_button),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = palette.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
@@ -1125,10 +1091,12 @@ private fun ReleaseHeader(
                 )
                 // Beside the still rather than inside its layer: a clip's
                 // TextureView takes no Compose mask, so it dissolves itself.
+                val detailCanvasMotion = com.music.bitchord.ui.screens.LocalArtworkMotion.current
                 canvas?.let { clip ->
                     CanvasArtworkPlayer(
                         canvas = clip,
-                        isPlaying = true,
+                        isPlaying = detailCanvasMotion,
+                        pausedForTransition = !detailCanvasMotion,
                         bottomFade = FULL_BLEED_FADE_FRACTION,
                         onCoverChanged = { canvasCover = it },
                         modifier = Modifier.matchParentSize(),
@@ -1162,13 +1130,14 @@ private fun ReleaseHeader(
                 onState = { artFailed = it is AsyncImagePainter.State.Error },
                 modifier = Modifier.matchParentSize(),
             )
-            // Animated cover art, inside the same frame. Always running:
-            // unlike the player's sleeve there is no transport here to follow,
-            // and the page is only up while it's being read.
+            // Animated cover art, inside the same frame — paused whenever Now Playing
+            // covers this detail page so two video decoders never run concurrently.
+            val detailCanvasMotion = com.music.bitchord.ui.screens.LocalArtworkMotion.current
             canvas?.let { clip ->
                 CanvasArtworkPlayer(
                     canvas = clip,
-                    isPlaying = true,
+                    isPlaying = detailCanvasMotion,
+                    pausedForTransition = !detailCanvasMotion,
                     modifier = Modifier.matchParentSize(),
                 )
             }
@@ -1644,13 +1613,15 @@ private fun PageBackground(
             )
 
             // Above the still art but below the scrim, so the scrim that
-            // settles the header into the page still sits over it. Always
-            // running: unlike the player's sleeve there is no transport here
-            // to follow, and the page is only up while it's being read.
+            // settles the header into the page still sits over it. Pauses when
+            // the app backgrounds or Now Playing covers the detail page so two
+            // hardware video decoders never run simultaneously.
             canvas?.let { clip ->
+                val detailCanvasMotion = LocalArtworkMotion.current
                 CanvasArtworkPlayer(
                     canvas = clip,
-                    isPlaying = true,
+                    isPlaying = detailCanvasMotion,
+                    pausedForTransition = !detailCanvasMotion,
                     modifier = Modifier.matchParentSize(),
                 )
             }

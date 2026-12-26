@@ -29,6 +29,8 @@ data class LyricAnnotation(
     val translatable: Boolean = origin == LyricAnnotationOrigin.GENIUS,
     /** True when generated on demand by long-pressing a single un-annotated line. */
     val singleLine: Boolean = false,
+    /** Language tag the annotation was generated in (null for Genius or legacy v1.2.0 entries). */
+    val languageTag: String? = null,
 )
 
 @Serializable

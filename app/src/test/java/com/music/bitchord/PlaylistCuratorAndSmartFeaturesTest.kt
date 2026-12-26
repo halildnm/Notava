@@ -1,7 +1,5 @@
 package com.music.bitchord
 
-import com.music.bitchord.data.bookmarks.TrackBookmarksEngine
-import com.music.bitchord.data.bookmarks.TrackBookmarksStore
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.playlist.CamelotKey
@@ -189,27 +187,7 @@ class PlaylistCuratorAndSmartFeaturesTest {
         assertEquals("m1", morningIds.first())
     }
 
-    // ── D3: Track Bookmarks & D2: Highlight Video Share ──────────────────────
-
-    @Test
-    fun trackBookmarksSortDeduplicateNearTimestampsAndFormatCleanly() {
-        val engine = TrackBookmarksEngine()
-        val track = song("b1", title = "Drop Track", artist = "DJ")
-
-        engine.add(track, timestampMs = 74_000L, note = "Drop!", id = "id1")
-        engine.add(track, timestampMs = 20_000L, note = "Intro", id = "id2")
-        // Within 1.5s updates note in place instead of creating a duplicate bookmark.
-        engine.add(track, timestampMs = 74_800L, note = "Huge Drop!", id = "id3")
-
-        val saved = engine.forTrack("b1")
-        assertEquals(2, saved.size)
-        assertEquals("Intro", saved[0].note)
-        assertEquals("Huge Drop!", saved[1].note)
-        assertEquals("1:14", TrackBookmarksStore.formatTimestamp(74_000L))
-
-        assertTrue(engine.remove("b1", saved[0].id))
-        assertEquals(1, engine.forTrack("b1").size)
-    }
+    // ── D2: Highlight Video Share ────────────────────────────────────────────
 
     @Test
     fun highlightShareBuilderSlices15sSyncedWindowAndProvidesInstrumentalFallback() {

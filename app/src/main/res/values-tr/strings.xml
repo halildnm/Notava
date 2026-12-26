@@ -1408,9 +1408,9 @@
     <string name="wear_os_code_hint">Eşleme kodu</string>
     <string name="wear_os_done">Bitti</string>
     <string name="signed_by">%1$s tarafından imzalandı</string>
-    <string name="no_audio_version">No audio version found for this video</string>
-    <string name="no_video_version">No video version found for this song</string>
-    <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
+    <string name="no_audio_version">Bu video için ses sürümü bulunamadı</string>
+    <string name="no_video_version">Bu şarkı için video sürümü bulunamadı</string>
+    <string name="version_switch_in_party">Birlikte Dinle oturumundaki herkes aynı sürümü duyar</string>
     <string name="opened_file">Açılan dosya</string>
     <string name="folders">Klasörler</string>
     <string name="folder">Klasör</string>
@@ -1681,7 +1681,7 @@
     <string name="connect_connected_to">%1$s cihazına bağlı</string>
     <string name="connect_paired_count">%1$d eşleştirildi</string>
     <string name="connect_visible">Bilgisayarınıza görünür</string>
-    <string name="connect_visible_subtitle">Bu ağdaki bir bilgisayarda çalışan Notava’yın bu telefonu bulmasını sağlar. Yalnızca eşleştirdiğiniz bilgisayarlar telefonu denetleyebilir.</string>
+    <string name="connect_visible_subtitle">Bu ağdaki bir bilgisayarda çalışan Notava’nın bu telefonu bulmasını sağlar. Yalnızca eşleştirdiğiniz bilgisayarlar telefonu denetleyebilir.</string>
     <string name="connect_this_phone">Ad</string>
     <string name="connect_your_pcs">Bilgisayarlarınız</string>
     <string name="connect_no_pcs">Henüz eşleştirilmiş bilgisayar yok</string>
@@ -1981,4 +1981,16 @@
     <string name="ai_lyric_switch_to_ai">AI ile analiz et</string>
     <string name="ai_lyric_switch_to_genius">Genius notu</string>
     <string name="ai_lyric_jump_to_line">Bu satıra atla</string>
+    <!-- v1.3.0 Consolidated Settings & AI DJ Hub -->
+    <string name="ai_dj_smart_mixes_title">AI DJ &amp; Akıllı Miksler</string>
+    <string name="ai_dj_smart_mixes_subtitle">İstemle DJ akışları ve anlık yerel miksler</string>
+    <string name="ai_dj_inspect_dna">DNA\'yı gör</string>
+    <string name="player_section">Oynatıcı</string>
+    <string name="lyrics">Şarkı Sözleri</string>
+    <string name="settings_cat_playback">Ses ve Oynatma</string>
+    <string name="settings_cat_appearance">Görünüm ve Oynatıcı</string>
+    <string name="settings_cat_lyrics_language">Sözler ve Dil</string>
+    <string name="settings_cat_content">Ana Sayfa ve İçerik</string>
+    <string name="settings_cat_library_storage">İndirmeler, Yerel ve Depolama</string>
+    <string name="settings_cat_data_advanced">Veri, Yedekleme ve Gelişmiş</string>
 </resources>
