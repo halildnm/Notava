@@ -357,6 +357,7 @@ class AiDjEngineTest {
             prompt = "night rock",
             title = "Night Rock",
             curatorNote = "Warm guitars",
+            createdAtMs = 1_000L,
         )
         val state = AiDjRouteUiState(
             promptText = "night rock",
