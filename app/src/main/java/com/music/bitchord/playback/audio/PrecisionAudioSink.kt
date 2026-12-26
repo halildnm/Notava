@@ -346,30 +346,6 @@ class PrecisionAudioSink(
             timestampedInputTimeUs = presentationTimeUs
             framesEmittedForInput = 0L
         }
-        // Fast path: when input and output PCM encodings match, no Automix loop
-        // is armed/shifted, and every DSP stage is parked at unity, forward the
-        // buffer directly to the delegate without Float32 decode/encode copies.
-        if (inEncoding == outEncoding &&
-            outArm == null &&
-            inArm == null &&
-            !loopGenerating &&
-            delegateOffsetUs == 0L &&
-            dspChain.canBypass()
-        ) {
-            val remainingBefore = inputBuffer.remaining()
-            val consumed = delegate.handleBuffer(
-                inputBuffer,
-                presentationTimeUs,
-                encodedAccessUnitCount,
-            )
-            val consumedFrames = (remainingBefore - inputBuffer.remaining()) / bytesPerFrame
-            if (consumedFrames > 0) {
-                framesEmittedForInput += consumedFrames
-                val endUs = advanceTimestamp(presentationTimeUs, framesEmittedForInput)
-                if (endUs != C.TIME_UNSET) processedEndUs = endUs
-            }
-            return consumed
-        }
         while (inputBuffer.remaining() >= bytesPerFrame) {
             if (inArm != null) {
                 // Lining up with the deck, while this player is still silent:
@@ -398,54 +374,77 @@ class PrecisionAudioSink(
             if (availableFrames <= 0) break
 
             val framesToRead = minOf(availableFrames, audioBlock.capacityFrames)
-            val decodedFrames = PcmBoundary.decode(
-                inputBuffer = inputBuffer,
-                encoding = inEncoding,
-                destinationBlock = audioBlock,
-                maxFrames = framesToRead,
-            )
-            if (decodedFrames <= 0) break
+            val byteCount = framesToRead * bytesPerFrame
+            val bypassBlock = inEncoding == outEncoding &&
+                outArm == null &&
+                inArm == null &&
+                !loopGenerating &&
+                outputByteBuffer.capacity() >= byteCount &&
+                dspChain.canBypass()
 
-            if (BuildConfig.DEBUG) {
-                processCounter++
-                if (processCounter == 1L || processCounter % 500L == 0L) {
-                    try {
-                        val count = processCounter
-                        val active = isPrecisionActive
-                        val inEnc = inEncoding.name
-                        val outEnc = outEncoding.name
-                        val frames = decodedFrames
-                        Log.d(
-                            TAG,
-                            "handleBuffer() #$count precisionActive=$active inEnc=$inEnc outEnc=$outEnc frames=$frames",
-                        )
-                    } catch (_: Throwable) {
+            val decodedFrames: Int
+            var tookOverHere = false
+            if (bypassBlock) {
+                // Fast path: input and output PCM encodings match and every DSP
+                // stage is parked at unity — copy one sub-block directly into
+                // outputByteBuffer to skip Float32 decode/DSP/encode while keeping
+                // sub-block timestamp advancement and partial-consume buffering intact.
+                outputByteBuffer.clear()
+                val savedLimit = inputBuffer.limit()
+                inputBuffer.limit(inputBuffer.position() + byteCount)
+                outputByteBuffer.put(inputBuffer)
+                inputBuffer.limit(savedLimit)
+                outputByteBuffer.flip()
+                decodedFrames = framesToRead
+            } else {
+                decodedFrames = PcmBoundary.decode(
+                    inputBuffer = inputBuffer,
+                    encoding = inEncoding,
+                    destinationBlock = audioBlock,
+                    maxFrames = framesToRead,
+                )
+                if (decodedFrames <= 0) break
+
+                if (BuildConfig.DEBUG) {
+                    processCounter++
+                    if (processCounter == 1L || processCounter % 500L == 0L) {
+                        try {
+                            val count = processCounter
+                            val active = isPrecisionActive
+                            val inEnc = inEncoding.name
+                            val outEnc = outEncoding.name
+                            val frames = decodedFrames
+                            Log.d(
+                                TAG,
+                                "handleBuffer() #$count precisionActive=$active inEnc=$inEnc outEnc=$outEnc frames=$frames",
+                            )
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
+
+                val loopBlockUs = advanceTimestamp(presentationTimeUs, framesEmittedForInput)
+                if (outArm != null) {
+                    tookOverHere = spliceLoop(outArm, loopBlockUs, decodedFrames)
+                } else if (inArm != null) {
+                    silenceUntilHandover(inArm, loopBlockUs, decodedFrames)
+                }
+
+                // Process normalized Float32 samples through custom DSP chain
+                dspChain.karaoke.blockTrackUs =
+                    if (loopBlockUs == C.TIME_UNSET) C.TIME_UNSET else loopBlockUs - loop.streamOffsetUs
+                dspChain.process(audioBlock)
+
+                // Encode processed samples to target PCM output buffer (Float32 or PCM16)
+                outputByteBuffer.clear()
+                PcmBoundary.encode(
+                    sourceBlock = audioBlock,
+                    encoding = outEncoding,
+                    outputBuffer = outputByteBuffer,
+                    dither = outEncoding == PcmEncoding.PCM_16BIT && inEncoding != PcmEncoding.PCM_16BIT,
+                )
+                outputByteBuffer.flip()
             }
-
-            val loopBlockUs = advanceTimestamp(presentationTimeUs, framesEmittedForInput)
-            var tookOverHere = false
-            if (outArm != null) {
-                tookOverHere = spliceLoop(outArm, loopBlockUs, decodedFrames)
-            } else if (inArm != null) {
-                silenceUntilHandover(inArm, loopBlockUs, decodedFrames)
-            }
-
-            // Process normalized Float32 samples through custom DSP chain
-            dspChain.karaoke.blockTrackUs =
-                if (loopBlockUs == C.TIME_UNSET) C.TIME_UNSET else loopBlockUs - loop.streamOffsetUs
-            dspChain.process(audioBlock)
-
-            // Encode processed samples to target PCM output buffer (Float32 or PCM16)
-            outputByteBuffer.clear()
-            PcmBoundary.encode(
-                sourceBlock = audioBlock,
-                encoding = outEncoding,
-                outputBuffer = outputByteBuffer,
-                dither = outEncoding == PcmEncoding.PCM_16BIT && inEncoding != PcmEncoding.PCM_16BIT,
-            )
-            outputByteBuffer.flip()
 
             val blockTimeUs = advanceTimestamp(presentationTimeUs, framesEmittedForInput)
             if (blockTimeUs != C.TIME_UNSET && configuredSampleRate > 0) {
