@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">AI विश्लेषण दिखाया जा रहा है</string>
     <string name="lyric_annotations_ai_ready">AI बोल विश्लेषण तैयार है</string>
     <string name="lyric_annotations_ai_active">AI बोल विश्लेषण सक्रिय है</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">आपको यह भी पसंद आ सकता है</string>
+    <string name="open_related_tracks">मिलते-जुलते गाने</string>
+    <string name="close_related_tracks">सुझाव बंद करें</string>
+    <string name="related_load_failed">सुझाव लोड नहीं हो सके</string>
+    <string name="related_empty">कोई मिलते-जुलते गाने नहीं मिले</string>
 </resources>

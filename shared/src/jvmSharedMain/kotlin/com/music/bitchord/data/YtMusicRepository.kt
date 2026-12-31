@@ -740,6 +740,126 @@ object YtMusicRepository {
             InnertubeParser.parseWatchQueue(Innertube.next(videoId), preferVideo = preferVideo)
         }
 
+    private const val RELATED_CACHE_MAX = 60
+    private val YT_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
+
+    private class RelatedEntry(val cookie: String?, val songs: List<Song>)
+
+    private val relatedLock = Any()
+    private val relatedCache = object : LinkedHashMap<String, RelatedEntry>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RelatedEntry>?): Boolean =
+            size > RELATED_CACHE_MAX
+    }
+
+    internal fun relatedCacheKey(song: Song): String =
+        if (song.localUri == null && YT_VIDEO_ID.matches(song.videoId)) {
+            "yt:${song.videoId}"
+        } else {
+            val artist = song.artist.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+            val title = song.title.trim().lowercase(Locale.ROOT).replace(Regex("\\s+"), " ")
+            "local:$artist|$title"
+        }
+
+    /** Returns previously fetched "You might also like" tracks for [song], or null if uncached. */
+    fun cachedRelatedTracks(song: Song): List<Song>? {
+        val key = relatedCacheKey(song)
+        val cookie = Innertube.cookie
+        return synchronized(relatedLock) {
+            val entry = relatedCache[key] ?: return@synchronized null
+            if (entry.cookie == cookie) entry.songs else null
+        }
+    }
+
+    internal fun clearRelatedCacheForTest() {
+        synchronized(relatedLock) { relatedCache.clear() }
+    }
+
+    /**
+     * Pure YouTube Music "You might also like" recommendations for [song]:
+     * 1. Reads the Related (`MPTRt…`) tab from `Innertube.next(videoId)` and browses
+     *    its primary track shelf verbatim in YouTube Music's own order (zero extra
+     *    filtering or re-ranking).
+     * 2. Falls back to the pure `RDAMVM` watch queue already present in that `next`
+     *    response only when a track has no Related song shelf.
+     * 3. For local audio files, resolves the track on YouTube Music first and then
+     *    fetches the same pure YouTube Music recommendations.
+     *
+     * Cached in memory per track & session cookie; network failures are never cached.
+     */
+    suspend fun relatedTracks(song: Song): Result<List<Song>> =
+        call("related:${song.videoId}") {
+            relatedTracksWith(
+                song = song,
+                cookieSnapshot = { Innertube.cookie },
+                searchYouTubeVideoId = { query ->
+                    InnertubeParser.parseSearchPage(Innertube.search(query, SearchFilter.SONGS.params))
+                        .rows
+                        .filterIsInstance<SearchResult.Track>()
+                        .firstOrNull { YT_VIDEO_ID.matches(it.song.videoId) }
+                        ?.song
+                        ?.videoId
+                },
+                fetchNext = { vid -> Innertube.next(vid) },
+                fetchBrowse = { browseId, params -> Innertube.browse(browseId, params) },
+            )
+        }
+
+    internal suspend fun relatedTracksWith(
+        song: Song,
+        cookieSnapshot: () -> String? = { Innertube.cookie },
+        searchYouTubeVideoId: suspend (query: String) -> String?,
+        fetchNext: suspend (videoId: String) -> JsonObject,
+        fetchBrowse: suspend (browseId: String, params: String?) -> JsonObject,
+    ): List<Song> {
+        val key = relatedCacheKey(song)
+        val cookie = cookieSnapshot()
+        synchronized(relatedLock) {
+            val cached = relatedCache[key]
+            if (cached != null && cached.cookie == cookie) {
+                return cached.songs
+            }
+        }
+
+        val targetVideoId = if (song.localUri == null && YT_VIDEO_ID.matches(song.videoId)) {
+            song.videoId
+        } else {
+            val query = listOf(song.artist, song.title)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .joinToString(" ")
+            if (query.isBlank()) return emptyList()
+            searchYouTubeVideoId(query)?.takeIf { YT_VIDEO_ID.matches(it) } ?: return emptyList()
+        }
+
+        val nextJson = fetchNext(targetVideoId)
+        val relatedEndpoint = InnertubeParser.parseRelatedEndpoint(nextJson)
+        val fromRelatedTab = if (relatedEndpoint != null) {
+            try {
+                InnertubeParser.parseRelatedSongs(fetchBrowse(relatedEndpoint.first, relatedEndpoint.second))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "related browse ${relatedEndpoint.first} failed; falling back to RDAMVM: ${e.message}")
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+
+        val resolved = (fromRelatedTab.ifEmpty {
+            InnertubeParser.parseWatchQueue(nextJson)
+        })
+            .filterNot { it.videoId == targetVideoId }
+            .distinctBy { it.videoId }
+
+        if (resolved.isNotEmpty()) {
+            synchronized(relatedLock) {
+                relatedCache[key] = RelatedEntry(cookie, resolved)
+            }
+        }
+        return resolved
+    }
+
     /**
      * The page of the artist called exactly [name], or null when there is none.
      *

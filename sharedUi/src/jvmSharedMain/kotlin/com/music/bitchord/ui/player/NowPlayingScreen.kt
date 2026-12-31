@@ -14,8 +14,10 @@ import com.music.bitchord.sharedui.resources.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.Animatable
@@ -932,6 +934,9 @@ fun NowPlayingScreen(
     onQueueDragActiveChange: (Boolean) -> Unit = {},
     onClearQueue: () -> Unit,
     onQueueSongMenu: (Int, Song) -> Unit = { _, _ -> },
+    onPlayRelatedSong: (Song) -> Unit = {},
+    onPlayRelatedNext: (Song) -> Unit = {},
+    onRelatedSongMenu: (Song) -> Unit = {},
     onQueueSwipeToQueue: suspend (Int, Song) -> Boolean = { _, _ -> false },
     queueUndoNotice: @Composable (HazeState) -> Unit = {},
     onQueueBulkAction: suspend (List<Song>, QueueBulkAction) -> Boolean = { _, _ -> false },
@@ -1203,6 +1208,7 @@ fun NowPlayingScreen(
         mutableStateOf(restoredPlayerScreen == LastPlayerScreen.LYRICS)
     }
     var aiSummaryOpen by remember { mutableStateOf(false) }
+    var relatedOpen by remember { mutableStateOf(false) }
     val queueSlide = remember { mutableFloatStateOf(0f) }
     // Expensive, song-scoped preparation is deliberately staggered. The small
     // backdrop decode runs after the track hand-off has settled; lyrics and
@@ -1272,6 +1278,7 @@ fun NowPlayingScreen(
         lyricsOpen = true
         queueOpen = false
         aiSummaryOpen = false
+        relatedOpen = false
     }
     val closeLyrics: () -> Unit = {
         lyricsControlsOpen = false
@@ -1285,12 +1292,26 @@ fun NowPlayingScreen(
         lyricsOpen = false
         queueOpen = false
         aiSummaryOpen = true
+        relatedOpen = false
     }
     val closeAiSummary: () -> Unit = {
         aiSummaryOpen = false
     }
     val toggleAiSummary: () -> Unit = {
         if (aiSummaryOpen) closeAiSummary() else openAiSummary()
+    }
+    val openRelated: () -> Unit = {
+        lyricsControlsOpen = false
+        lyricsOpen = false
+        queueOpen = false
+        aiSummaryOpen = false
+        relatedOpen = true
+    }
+    val closeRelated: () -> Unit = {
+        relatedOpen = false
+    }
+    val toggleRelated: () -> Unit = {
+        if (relatedOpen) closeRelated() else openRelated()
     }
     val toggleQueue: () -> Unit = {
         val opening = !queueOpen
@@ -1306,6 +1327,7 @@ fun NowPlayingScreen(
         if (opening) {
             closeLyrics()
             aiSummaryOpen = false
+            relatedOpen = false
         }
     }
     val lyricsLoadingLines = stringArrayResource(Res.array.lyrics_loading_lines)
@@ -1456,6 +1478,7 @@ fun NowPlayingScreen(
     // or over the half-player at the bottom.
     PlayerBackHandler(enabled = lyricsOpen, onBack = closeLyrics)
     PlayerBackHandler(enabled = aiSummaryOpen, onBack = closeAiSummary)
+    PlayerBackHandler(enabled = relatedOpen, onBack = closeRelated)
 
     // Back out of the queue to the player.
     PlayerBackHandler(enabled = queueOpen) {
@@ -1940,8 +1963,8 @@ fun NowPlayingScreen(
             else -> infoTransition.cancelDrag()
         }
     }
-    val skipSwipeGesture = Modifier.pointerInput(showAudioPipeline, showCast, panelScrolling, controlsLocked, queueOpen, aiSummaryOpen) {
-        if (showAudioPipeline || showCast || panelScrolling || queueOpen || aiSummaryOpen) return@pointerInput
+    val skipSwipeGesture = Modifier.pointerInput(showAudioPipeline, showCast, panelScrolling, controlsLocked, queueOpen, aiSummaryOpen, relatedOpen) {
+        if (showAudioPipeline || showCast || panelScrolling || queueOpen || aiSummaryOpen || relatedOpen) return@pointerInput
         var total = 0f
         var acceptsDrag = false
         detectHorizontalDragGestures(
@@ -2019,12 +2042,15 @@ fun NowPlayingScreen(
             onOpenListenTogetherMembers = openListenTogetherMembers,
             aiSummaryOpen = aiSummaryOpen,
             onToggleAiSummary = toggleAiSummary,
+            relatedOpen = relatedOpen,
+            onToggleRelated = toggleRelated,
         )
         // Keep the current output caption visible in every state, except on
         // a phone on its side: its left column is only a phone's width tall,
         // and the sleeve needs that room more than the caption does. A
-        // tablet's landscape has room for both.
-        if (!(sideways && !fullscreenInPlace)) {
+        // tablet's landscape has room for both. Also tuck it away while the
+        // portrait "You might also like" drawer is open to maximize cover room.
+        if (!(sideways && !fullscreenInPlace) && !(relatedOpen && !sideways)) {
             Spacer(Modifier.height(18.dp))
             Box(
                 modifier = Modifier.fillMaxWidth().height(20.dp),
@@ -2506,7 +2532,7 @@ fun NowPlayingScreen(
             )
             val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
             val transitionWindow by PlayerSettings.smartTransitionWindow.collectAsStateWithLifecycle()
-            val panelOpen = lyricsOpen || queueOpen || aiSummaryOpen
+            val panelOpen = lyricsOpen || queueOpen || aiSummaryOpen || relatedOpen
 
             // Where the sleeve is drawn this frame on its way to or from the mini
             // player's cover, or null when it can't be worked out.
@@ -2559,6 +2585,7 @@ fun NowPlayingScreen(
                         lyricsOpen -> PlayerPane.Lyrics
                         queueOpen -> PlayerPane.Queue
                         aiSummaryOpen -> PlayerPane.AiSummary
+                        relatedOpen -> PlayerPane.Related
                         else -> PlayerPane.Main
                     },
                     background = { backgroundModifier ->
@@ -2895,6 +2922,19 @@ fun NowPlayingScreen(
                             active = aiSummaryOpen,
                             onScrollingChange = { aiScrolling = it },
                             modifier = Modifier.fillMaxSize(),
+                        )
+                    },
+                    relatedPane = {
+                        PlayerRelatedSection(
+                            song = song,
+                            active = relatedOpen,
+                            showDragHandle = false,
+                            controlsLocked = controlsLocked,
+                            onPlaySong = onPlayRelatedSong,
+                            onPlayNext = onPlayRelatedNext,
+                            onLongPressSong = onRelatedSongMenu,
+                            onDismiss = closeRelated,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     },
                 )
@@ -3449,7 +3489,7 @@ fun NowPlayingScreen(
                                     // A panel is up from the moment it is asked for to
                                     // the moment the sleeve has finished growing back —
                                     // never mind where the sleeve is in between.
-                                    val panelUp = queueOpen || lyricsOpen || aiSummaryOpen ||
+                                    val panelUp = queueOpen || lyricsOpen || aiSummaryOpen || relatedOpen ||
                                         queueSlide.floatValue > 0.01f
                                     val bandTop: Float
                                     val bandBottom: Float
@@ -3521,12 +3561,16 @@ fun NowPlayingScreen(
                     // controls at the foot of the screen. Filled in from inside the box,
                     // where the sleeve's real size is known; see [lastControlSpread].
                     var controlSpread by remember { mutableStateOf(lastControlSpread) }
+                    val artBoxBottomPad by animateDpAsState(
+                        targetValue = if (relatedOpen) 6.dp else 18.dp,
+                        label = "artBoxBottomPad",
+                    )
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
                             .widthIn(max = PLAYER_MAX_WIDTH)
                             .fillMaxWidth()
-                            .padding(top = ART_BOX_TOP_PAD, bottom = 18.dp),
+                            .padding(top = ART_BOX_TOP_PAD, bottom = artBoxBottomPad),
                     ) {
                         if (spotifyCanvasPresentation && playerDeckSettledOpen &&
                             maxHeight != spotifyCanvasExpandedTopHeight
@@ -3606,7 +3650,7 @@ fun NowPlayingScreen(
                         // The panels asked about first, so a collapse on its way in
                         // — whose sleeve leaves rest on its first frame — isn't
                         // listened for here at all.
-                        if (!lyricsOpen && !queueOpen && !aiSummaryOpen && !queueDragging && collapseAtRest && controlDeckIsMeasured) {
+                        if (!lyricsOpen && !queueOpen && !aiSummaryOpen && !relatedOpen && !queueDragging && collapseAtRest && controlDeckIsMeasured) {
                             val target = with(density) {
                                 val half = slack
                                     .coerceAtMost(CONTROL_GAP_SPREAD_MAX * 2)
@@ -4760,7 +4804,7 @@ fun NowPlayingScreen(
                         visible = !lyricPicker.picking &&
                             (!lyricsOpen || lyricsControlsOpen) &&
                             (!queueOpen || (queueControlsOpen && !queueSelection.active)) &&
-                            (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing),
+                            (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing || relatedOpen),
                         reveal = playerDeckReveal,
                         // Back to the main player from lyrics or the queue with the
                         // deck stood down: the sleeve is about to come back out, so
@@ -4809,7 +4853,7 @@ fun NowPlayingScreen(
                     // Animated, so opening the lyrics panel eases the controls down
                     // to make room for the source label rather than snapping them.
                     val lyricSlot by animateDpAsState(
-                        targetValue = if ((lyricsPreviewHidden || aiSummaryOpen) && !lyricsOpen) 0.dp else lyricSlotHeight,
+                        targetValue = if ((lyricsPreviewHidden || aiSummaryOpen || relatedOpen) && !lyricsOpen) 0.dp else lyricSlotHeight,
                         label = "lyricSlot",
                     )
                     Box(
@@ -4823,7 +4867,7 @@ fun NowPlayingScreen(
                             .then(if (lyricSlot < lyricSlotHeight) Modifier.clipToBounds() else Modifier),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                    if (!lyricsOpen && !aiSummaryOpen && !lyricsPreviewHidden) {
+                    if (!lyricsOpen && !aiSummaryOpen && !relatedOpen && !lyricsPreviewHidden) {
                         CurrentLyricStrip(
                             lines = lyricsTranslation.displayedLyrics,
                             trackKey = song.videoId,
@@ -4888,7 +4932,7 @@ fun NowPlayingScreen(
                             animationsActive = !lyricPicker.picking &&
                                 (!lyricsOpen || lyricsControlsOpen) &&
                                 (!queueOpen || queueControlsOpen) &&
-                                (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing),
+                                (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing || relatedOpen),
                         )
                     }
                     if (!hideVolumeBar) {
@@ -4898,17 +4942,33 @@ fun NowPlayingScreen(
                         // as one. Both of its own gaps take half the spread, so on a
                         // tall screen it holds the centre rather than drifting up
                         // under the seek bar.
-                        Spacer(Modifier.height(8.dp + controlSpread / 2))
-                        transport()
-                        Spacer(Modifier.height(12.dp + controlSpread / 2))
-                        VolumeRow(
-                            value = { volume.level.value },
-                            onValueChange = onVolumeChange,
-                            onValueChangeFinished = onVolumeChangeFinished,
+                        val topGap by animateDpAsState(
+                            targetValue = if (relatedOpen) 4.dp else 8.dp + controlSpread / 2,
+                            label = "transportTopGap",
                         )
-                        // The volume slider already has 13dp below its drawn track.
-                        // Balance that invisible inset with the caption gap below the icons.
-                        Spacer(Modifier.height(6.dp))
+                        val bottomGap by animateDpAsState(
+                            targetValue = if (relatedOpen) 6.dp else 12.dp + controlSpread / 2,
+                            label = "transportBottomGap",
+                        )
+                        Spacer(Modifier.height(topGap))
+                        transport()
+                        Spacer(Modifier.height(bottomGap))
+                        AnimatedVisibility(
+                            visible = !relatedOpen,
+                            enter = fadeIn(tween(180)) + expandVertically(tween(220)),
+                            exit = fadeOut(tween(120)) + shrinkVertically(tween(200)),
+                        ) {
+                            Column {
+                                VolumeRow(
+                                    value = { volume.level.value },
+                                    onValueChange = onVolumeChange,
+                                    onValueChangeFinished = onVolumeChangeFinished,
+                                )
+                                // The volume slider already has 13dp below its drawn track.
+                                // Balance that invisible inset with the caption gap below the icons.
+                                Spacer(Modifier.height(6.dp))
+                            }
+                        }
                     } else {
                         // No volume bar: the transport centres itself in the whole run
                         // between the scrubber and the bottom row instead. The run is
@@ -4919,13 +4979,42 @@ fun NowPlayingScreen(
                         // from the top gap to the bottom one.
                         val run = 8.dp + 12.dp + 6.dp + controlSpread + VOLUME_ROW_HEIGHT
                         val lift = SCRUBBER_LABEL_LIFT / 2
-                        Spacer(Modifier.height(run / 2 - lift))
+                        val topGap by animateDpAsState(
+                            targetValue = if (relatedOpen) 4.dp else (run / 2 - lift).coerceAtLeast(0.dp),
+                            label = "transportNoVolTopGap",
+                        )
+                        val bottomGap by animateDpAsState(
+                            targetValue = if (relatedOpen) 6.dp else (run / 2 + lift).coerceAtLeast(0.dp),
+                            label = "transportNoVolBottomGap",
+                        )
+                        Spacer(Modifier.height(topGap))
                         transport()
-                        Spacer(Modifier.height(run / 2 + lift))
+                        Spacer(Modifier.height(bottomGap))
+                    }
+
+                    AnimatedVisibility(
+                        visible = relatedOpen && !lyricsOpen && !queueOpen && !aiSummaryOpen,
+                        enter = fadeIn(tween(200)) + expandVertically(tween(260), expandFrom = Alignment.Bottom),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(220), shrinkTowards = Alignment.Bottom),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bleedHorizontally(PLAYER_GUTTER),
+                    ) {
+                        PlayerRelatedSection(
+                            song = song,
+                            active = relatedOpen,
+                            showDragHandle = true,
+                            controlsLocked = controlsLocked,
+                            onPlaySong = onPlayRelatedSong,
+                            onPlayNext = onPlayRelatedNext,
+                            onLongPressSong = onRelatedSongMenu,
+                            onDismiss = closeRelated,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
                     }
 
                     playerActions()
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(if (relatedOpen) 8.dp else 18.dp))
                     }
                     }
                     }

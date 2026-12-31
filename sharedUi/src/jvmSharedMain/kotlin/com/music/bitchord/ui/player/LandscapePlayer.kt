@@ -105,7 +105,7 @@ private const val LANDSCAPE_PANE_FADE_IN_DELAY_MS = 90
 private const val LANDSCAPE_PANE_FADE_OUT_MS = 140
 
 /** Which of its views the player's content column is showing. */
-internal enum class PlayerPane { Main, Lyrics, Queue, AiSummary }
+internal enum class PlayerPane { Main, Lyrics, Queue, AiSummary, Related }
 
 /** The landscape sleeve's corner radius, at rest. */
 internal val LANDSCAPE_ART_CORNER = 10.dp
@@ -150,6 +150,7 @@ internal fun LandscapePlayerLayout(
     lyricsPane: @Composable () -> Unit,
     queuePane: @Composable () -> Unit,
     aiSummaryPane: @Composable () -> Unit = {},
+    relatedPane: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
@@ -249,6 +250,14 @@ internal fun LandscapePlayerLayout(
                                 .padding(horizontal = PLAYER_GUTTER),
                         ) {
                             aiSummaryPane()
+                        }
+                        PlayerPane.Related -> Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = PLAYER_GUTTER),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            relatedPane()
                         }
                     }
                 }

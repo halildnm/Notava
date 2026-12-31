@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">AI 歌詞解説を表示中</string>
     <string name="lyric_annotations_ai_ready">AI 歌詞解説の準備完了</string>
     <string name="lyric_annotations_ai_active">AI 歌詞解説が有効です</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">こちらもお勧め</string>
+    <string name="open_related_tracks">関連する曲</string>
+    <string name="close_related_tracks">おすすめを閉じる</string>
+    <string name="related_load_failed">おすすめを読み込めませんでした</string>
+    <string name="related_empty">似た曲が見つかりませんでした</string>
 </resources>

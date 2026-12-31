@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">מציג ניתוח AI</string>
     <string name="lyric_annotations_ai_ready">ניתוח מילים ב-AI מוכן</string>
     <string name="lyric_annotations_ai_active">ניתוח מילים ב-AI פעיל</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">אולי תאהבו גם</string>
+    <string name="open_related_tracks">שירים דומים</string>
+    <string name="close_related_tracks">סגירת ההמלצות</string>
+    <string name="related_load_failed">לא ניתן לטעון המלצות</string>
+    <string name="related_empty">לא נמצאו שירים דומים</string>
 </resources>

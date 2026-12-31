@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">KI-Textanalyse aktiv</string>
     <string name="lyric_annotations_ai_ready">KI-Textbedeutungen bereit</string>
     <string name="lyric_annotations_ai_active">KI-Textbedeutungen aktiv</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">Das könnte dir auch gefallen</string>
+    <string name="open_related_tracks">Ähnliche Titel</string>
+    <string name="close_related_tracks">Empfehlungen schließen</string>
+    <string name="related_load_failed">Empfehlungen konnten nicht geladen werden</string>
+    <string name="related_empty">Keine ähnlichen Titel gefunden</string>
 </resources>

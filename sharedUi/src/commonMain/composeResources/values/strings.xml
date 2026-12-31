@@ -328,4 +328,10 @@
     <string name="lyric_annotations_switch_ai">Showing AI lyric meanings</string>
     <string name="lyric_annotations_ai_ready">AI lyric meanings ready</string>
     <string name="lyric_annotations_ai_active">AI lyric meanings active</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">You might also like</string>
+    <string name="open_related_tracks">You might also like</string>
+    <string name="close_related_tracks">Close recommendations</string>
+    <string name="related_load_failed">Couldn\'t load recommendations</string>
+    <string name="related_empty">No similar songs found</string>
 </resources>

@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">Menampilkan analisis AI</string>
     <string name="lyric_annotations_ai_ready">Makna lirik AI siap</string>
     <string name="lyric_annotations_ai_active">Makna lirik AI aktif</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">Anda mungkin juga suka</string>
+    <string name="open_related_tracks">Lagu serupa</string>
+    <string name="close_related_tracks">Tutup rekomendasi</string>
+    <string name="related_load_failed">Gagal memuat rekomendasi</string>
+    <string name="related_empty">Tidak ada lagu serupa ditemukan</string>
 </resources>

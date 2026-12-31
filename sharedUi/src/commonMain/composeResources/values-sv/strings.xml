@@ -326,4 +326,10 @@
     <string name="lyric_annotations_switch_ai">Visar AI-textanalys</string>
     <string name="lyric_annotations_ai_ready">AI-textbetydelser klara</string>
     <string name="lyric_annotations_ai_active">AI-textbetydelser aktiva</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">Du kanske också gillar</string>
+    <string name="open_related_tracks">Liknande låtar</string>
+    <string name="close_related_tracks">Stäng rekommendationer</string>
+    <string name="related_load_failed">Kunde inte läsa in rekommendationer</string>
+    <string name="related_empty">Inga liknande låtar hittades</string>
 </resources>

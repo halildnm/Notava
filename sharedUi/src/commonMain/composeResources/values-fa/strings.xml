@@ -326,4 +326,10 @@
     <string name="lyric_annotations_switch_ai">نمایش تحلیل هوش مصنوعی</string>
     <string name="lyric_annotations_ai_ready">تحلیل هوش مصنوعی متن آماده است</string>
     <string name="lyric_annotations_ai_active">تحلیل هوش مصنوعی متن فعال است</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">شاید این‌ها را هم دوست داشته باشید</string>
+    <string name="open_related_tracks">آهنگ‌های مشابه</string>
+    <string name="close_related_tracks">بستن پیشنهادها</string>
+    <string name="related_load_failed">بارگذاری پیشنهادها ناموفق بود</string>
+    <string name="related_empty">آهنگ مشابهی پیدا نشد</string>
 </resources>

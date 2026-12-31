@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">正在显示 AI 歌词解析</string>
     <string name="lyric_annotations_ai_ready">AI 歌词解析已就绪</string>
     <string name="lyric_annotations_ai_active">AI 歌词解析已启用</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">你可能也喜欢</string>
+    <string name="open_related_tracks">相关歌曲</string>
+    <string name="close_related_tracks">关闭推荐</string>
+    <string name="related_load_failed">无法加载推荐内容</string>
+    <string name="related_empty">未找到相似歌曲</string>
 </resources>

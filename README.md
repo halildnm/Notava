@@ -26,9 +26,9 @@
 ## Download
 
 - **GitHub Releases (Direct APK):** Download the latest signed APK from [**Releases**](https://github.com/halildnm/Notava/releases/latest):
-  - **`NotavaFOSS-v1.3.0_arm64-v8a.apk`** *(Recommended — ~17 MB, 100% FOSS, zero Google Play Services)*
-  - **`NotavaFOSS-v1.3.0.apk`** *(FOSS Universal — all CPU architectures)*
-  - **`Notava-v1.3.0_arm64-v8a.apk`** *(Full Edition — adds Google Cast, Wear OS, Google Drive backup & in-app updates)*
+  - **`NotavaFOSS-v1.4.0_arm64-v8a.apk`** *(Recommended — ~17 MB, 100% FOSS, zero Google Play Services)*
+  - **`NotavaFOSS-v1.4.0.apk`** *(FOSS Universal — all CPU architectures)*
+  - **`Notava-v1.4.0_arm64-v8a.apk`** *(Full Edition — adds Google Cast, Wear OS, Google Drive backup & in-app updates)*
 - **Obtainium (Auto-Updates from GitHub):** Add `https://github.com/halildnm/Notava` in [Obtainium](https://obtainium.imranr.dev/) and optionally filter APKs with `NotavaFOSS-.*_arm64-v8a\.apk` (for FOSS) or `Notava-v.*_arm64-v8a\.apk` (for Full).
 - **F-Droid / IzzyOnDroid:** FOSS flavor & Fastlane metadata are ready (`io.github.halildnm.notava`); submission metadata lives in [docs/fdroid-metadata-template.yml](docs/fdroid-metadata-template.yml).
 
@@ -47,6 +47,7 @@
 - **Persistent On-Device Cache:** Zero background AI polling; generated summaries are cached locally per language.
 
 ### Playback, DSP & Library
+- **"You might also like" Related Tracks Drawer:** Dedicated Explore icon in the player opens pure YouTube Music related tracks in 4-row snap-scrolling columns right beneath playback controls (and in landscape's side pane), with instant radio playback, 1-tap Play Next, local-file YouTube matching, and session LRU caching.
 - **YouTube Music streaming** + **local audio library** (MP3, FLAC, Opus, OGG, WAV, M4A) with gapless playback and true crossfade.
 - **On-device DSP analysis:** Real-time BPM & musical key estimation plus multi-band equalizer.
 - **Synchronized lyrics & translation:** Word-by-word lyrics animations and on-demand translation.

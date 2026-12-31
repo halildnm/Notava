@@ -1,0 +1,4 @@
+Notava v1.4.0 — Bunları da Beğenebilirsin
+• Oynatıcıda Öneriler çekmecesi: Keşfet simgesiyle kontrollerin altında 4 satırlı yatay kaydırılabilir önerileri aç (yatayda yan panel).
+• Saf YouTube Music algoritması (MPTRt İlgili + RDAMVM yedeği, girişte kişiselleştirilmiş) ve yerel şarkılar için YouTube eşleştirme.
+• Dokunup radyo başlat, Sırada Çal ile ekle, uzun basıp menüyü aç ve parça değiştikçe kesintisiz keşfet.

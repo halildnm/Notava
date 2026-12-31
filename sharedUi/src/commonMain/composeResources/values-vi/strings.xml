@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">Đang hiển thị phân tích AI</string>
     <string name="lyric_annotations_ai_ready">Phân tích lời AI đã sẵn sàng</string>
     <string name="lyric_annotations_ai_active">Phân tích lời AI đang bật</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">Có thể bạn cũng thích</string>
+    <string name="open_related_tracks">Bài hát tương tự</string>
+    <string name="close_related_tracks">Đóng đề xuất</string>
+    <string name="related_load_failed">Không thể tải đề xuất</string>
+    <string name="related_empty">Không tìm thấy bài hát tương tự</string>
 </resources>

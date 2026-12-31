@@ -1418,6 +1418,90 @@ object InnertubeParser {
         return out.values.toList()
     }
 
+    /**
+     * Locates the "Related" tab's `(browseId, params)` inside a YouTube Music
+     * `next` response (`MPTRt…` / `MUSIC_PAGE_TYPE_TRACK_RELATED`).
+     *
+     * Matching on the page type and `MPTRt` prefix first keeps this 100%
+     * locale-independent regardless of whether YouTube serves "Related",
+     * "İlgili", or any other translated tab title.
+     */
+    fun parseRelatedEndpoint(nextResponse: JsonObject): Pair<String, String?>? {
+        val tabs = collectRenderers(nextResponse, "tabRenderer")
+        if (tabs.isEmpty()) return null
+
+        data class TabCandidate(
+            val title: String,
+            val browseId: String,
+            val params: String?,
+            val pageType: String?,
+        )
+
+        val candidates = tabs.mapNotNull { tab ->
+            val endpoint = tab.o("endpoint").o("browseEndpoint") ?: return@mapNotNull null
+            val browseId = endpoint.s("browseId")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val params = endpoint.s("params")?.takeIf { it.isNotBlank() }
+            val pageType = endpoint.o("browseEndpointContextSupportedConfigs")
+                .o("browseEndpointContextMusicConfig")
+                .s("pageType")
+            val title = tab.s("title").orEmpty()
+            TabCandidate(title, browseId, params, pageType)
+        }
+        if (candidates.isEmpty()) return null
+
+        val match = candidates.firstOrNull {
+            it.browseId.startsWith("MPTRt") || it.pageType == "MUSIC_PAGE_TYPE_TRACK_RELATED"
+        } ?: candidates.firstOrNull {
+            it.title.equals("Related", ignoreCase = true)
+        } ?: candidates.lastOrNull {
+            !it.browseId.startsWith("MPLYt")
+        } ?: return null
+
+        return match.browseId to match.params
+    }
+
+    /**
+     * Extracts the primary "You might also like" track shelf from a YouTube
+     * Music Related (`MPTRt…`) browse response, preserving YouTube Music's
+     * exact ranking and order without any extra filtering or re-ranking.
+     */
+    fun parseRelatedSongs(browseResponse: JsonObject): List<Song> {
+        val sections = browseResponse.o("contents").o("sectionListRenderer").a("contents")
+            ?: browseResponse.o("contents")
+                .o("singleColumnBrowseResultsRenderer").a("tabs")?.firstOrNull()
+                .o("tabRenderer").o("content").o("sectionListRenderer").a("contents")
+            ?: collectRenderers(browseResponse, "sectionListRenderer").firstOrNull()?.a("contents")
+            ?: return emptyList()
+
+        for (section in sections) {
+            val carousel = section.o("musicCarouselShelfRenderer")
+            val shelf = section.o("musicShelfRenderer")
+            val contents = carousel?.a("contents") ?: shelf?.a("contents") ?: continue
+            val songs = LinkedHashMap<String, Song>()
+            for (item in contents) {
+                val parsed = parseResponsiveListItem(item.o("musicResponsiveListItemRenderer"))
+                    ?: parseTwoRowItem(item.o("musicTwoRowItemRenderer"))?.let { card ->
+                        if (card.browseId != null) return@let null
+                        val vid = card.videoId ?: return@let null
+                        Song(
+                            videoId = vid,
+                            title = card.title,
+                            artist = artistFromSubtitle(card.subtitle),
+                            thumbnailUrl = card.thumbnailUrl,
+                            isVideo = card.isVideo,
+                        )
+                    }
+                if (parsed != null && parsed.videoId.isNotBlank() && parsed.title.isNotBlank()) {
+                    songs.putIfAbsent(parsed.videoId, parsed)
+                }
+            }
+            if (songs.isNotEmpty()) {
+                return songs.values.toList()
+            }
+        }
+        return emptyList()
+    }
+
     /** One row of a watch queue as a [Song], or null for a row with no id or title. */
     private fun panelSong(renderer: JsonObject): Song? {
         val videoId = renderer.s("videoId") ?: return null

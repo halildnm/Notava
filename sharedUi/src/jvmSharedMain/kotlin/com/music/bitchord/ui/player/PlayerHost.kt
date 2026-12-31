@@ -255,6 +255,15 @@ interface PlayerHost {
     /** Opens AI provider settings directly over the player when no provider is configured. */
     @Composable
     fun AiSettingsOverlay(onDismiss: () -> Unit) = Unit
+
+    /** Whether the player's YouTube Music "You might also like" drawer is available here. */
+    val relatedTracksAvailable: Boolean get() = false
+
+    /** Returns previously fetched "You might also like" tracks for [song], with zero network I/O. */
+    fun cachedRelatedTracks(song: Song): List<Song>? = null
+
+    /** Fetches pure YouTube Music "You might also like" tracks on demand for [song]. */
+    suspend fun loadRelatedTracks(song: Song): Result<List<Song>> = Result.success(emptyList())
 }
 
 private val DefaultAnnotationRevision = MutableStateFlow(0)

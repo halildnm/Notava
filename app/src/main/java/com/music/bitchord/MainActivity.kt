@@ -1847,6 +1847,49 @@ private fun BitChordApp(
             }
         }
     }
+
+    /**
+     * Plays [song] immediately from the player's "You might also like" drawer
+     * and appends its YouTube Music RDAMVM radio right behind it without
+     * interrupting playback.
+     */
+    val playSongWithRadio: (Song) -> Unit = { song ->
+        val originalController = controller
+        if (originalController != null && !refusedByHost()) {
+            val request = ++playRequestGeneration
+            val seed = song.copy(
+                radioName = song.title,
+                playbackSource = song.title,
+                playbackSourceType = PlaybackSourceType.SHARED_LINK,
+                playbackSourceId = song.videoId,
+            )
+            scope.launch {
+                activeRadioSeed = null
+                originalController.beginRadioQueue()
+                if (request != playRequestGeneration) return@launch
+                originalController.playSongs(listOf(seed), 0)
+                val related = loadAutoplayTracks(
+                    existing = listOf(seed),
+                    seedSong = seed,
+                    limit = INITIAL_RADIO_TRACKS,
+                ).getOrNull().orEmpty()
+                val activeController = controller ?: return@launch
+                if (request != playRequestGeneration) return@launch
+                val currentIndex = activeController.currentMediaItemIndex
+                val currentItem = activeController.currentMediaItem
+                if (related.isNotEmpty() && currentIndex >= 0 && currentItem?.mediaId == song.videoId) {
+                    activeController.addMediaItems(currentIndex + 1, related.map { it.toMediaItem() })
+                    val oldTail = currentIndex + 1 + related.size
+                    if (oldTail < activeController.mediaItemCount) {
+                        activeController.removeMediaItems(oldTail, activeController.mediaItemCount)
+                    }
+                    if (currentIndex > 0) activeController.removeMediaItems(0, currentIndex)
+                    activeRadioSeed = song.videoId to song.title
+                }
+                activeController.commitRadioQueue()
+            }
+        }
+    }
     /**
      * A Top Picks card: opens the release, or starts the station behind it.
      *
@@ -2896,6 +2939,16 @@ private fun BitChordApp(
                 songMenuOrigin = LongPressOrigin.consume()
                 songMenuAnchor = MenuAnchor.consume()
                 songActions = queueSong
+                if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
+            },
+            onPlayRelatedSong = playSongWithRadio,
+            onPlayRelatedNext = playNext,
+            onRelatedSongMenu = { relatedSong ->
+                menuFromQueue = false
+                menuFromPlayer = true
+                songMenuOrigin = LongPressOrigin.consume()
+                songMenuAnchor = MenuAnchor.consume()
+                songActions = relatedSong
                 if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
             },
             // The enriched copy, not player.song — otherwise the menu

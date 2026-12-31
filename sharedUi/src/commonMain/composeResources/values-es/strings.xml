@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">Mostrando análisis de IA</string>
     <string name="lyric_annotations_ai_ready">Significados con IA listos</string>
     <string name="lyric_annotations_ai_active">Significados con IA activos</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">También te puede gustar</string>
+    <string name="open_related_tracks">También te puede gustar</string>
+    <string name="close_related_tracks">Cerrar recomendaciones</string>
+    <string name="related_load_failed">No se pudieron cargar las recomendaciones</string>
+    <string name="related_empty">No se encontraron canciones similares</string>
 </resources>

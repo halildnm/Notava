@@ -799,10 +799,13 @@ internal fun PlayerActionRow(
     onOpenListenTogetherMembers: () -> Unit,
     aiSummaryOpen: Boolean = false,
     onToggleAiSummary: () -> Unit = {},
+    relatedOpen: Boolean = false,
+    onToggleRelated: () -> Unit = {},
 ) {
     val showPartyButton by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val inParty = rememberPartyBadge().inParty
     val showAiButton = PlayerPlatform.host.aiSummaryAvailable
+    val showRelatedButton = PlayerPlatform.host.relatedTracksAvailable
     // Just the output glyph in the middle.
     val compact = !showPartyButton && !inParty
 
@@ -859,7 +862,7 @@ internal fun PlayerActionRow(
         }
     }
 
-    if (showAiButton) {
+    if (showAiButton || showRelatedButton) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -872,13 +875,27 @@ internal fun PlayerActionRow(
                 highlighted = lyricsOpen,
                 vibrant = true,
             )
-            BottomGlyph(
-                icon = Icons.Rounded.AutoAwesome,
-                contentDescription = stringResource(if (aiSummaryOpen) Res.string.close_ai_summary else Res.string.open_ai_summary),
-                onClick = onToggleAiSummary,
-                highlighted = aiSummaryOpen,
-                vibrant = true,
-            )
+            if (showAiButton) {
+                BottomGlyph(
+                    icon = Icons.Rounded.AutoAwesome,
+                    contentDescription = stringResource(if (aiSummaryOpen) Res.string.close_ai_summary else Res.string.open_ai_summary),
+                    onClick = onToggleAiSummary,
+                    highlighted = aiSummaryOpen,
+                    vibrant = true,
+                )
+            }
+            if (showRelatedButton) {
+                BottomGlyph(
+                    icon = BitChordIcons.Explore,
+                    contentDescription = stringResource(
+                        if (relatedOpen) Res.string.close_related_tracks else Res.string.open_related_tracks,
+                    ),
+                    onClick = onToggleRelated,
+                    highlighted = relatedOpen,
+                    haptic = if (relatedOpen) Haptic.Tap else Haptic.Expand,
+                    vibrant = true,
+                )
+            }
             OutputPartyPill(
                 onOutput = onOpenOutput,
                 onParty = onListenTogether,

@@ -232,4 +232,10 @@
     <string name="lyric_annotations_switch_ai">Yapay zekâ analizi gösteriliyor</string>
     <string name="lyric_annotations_ai_ready">Yapay zekâ söz anlamları hazır</string>
     <string name="lyric_annotations_ai_active">Yapay zekâ söz anlamları aktif</string>
+    <!-- v1.4.0 Player You Might Also Like -->
+    <string name="you_might_also_like">Bunları da beğenebilirsin</string>
+    <string name="open_related_tracks">Bunları da beğenebilirsin</string>
+    <string name="close_related_tracks">Önerileri kapat</string>
+    <string name="related_load_failed">Öneriler yüklenemedi</string>
+    <string name="related_empty">Benzer şarkı bulunamadı</string>
 </resources>

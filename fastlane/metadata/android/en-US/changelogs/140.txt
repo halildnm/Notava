@@ -1,0 +1,4 @@
+Notava v1.4.0 — You Might Also Like
+• New player Related drawer: tap the Explore icon for 4-row snap-scrolling suggestions right below playback controls (and in landscape's side pane).
+• Pure YouTube Music recommendations (MPTRt Related tab + RDAMVM fallback, personalized when signed in), including local-file matching.
+• Tap to play with instant radio, tap Play Next to queue, long-press for the menu, and keep discovering as tracks change.

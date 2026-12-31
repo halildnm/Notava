@@ -393,6 +393,14 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
     @Composable
     override fun AiSettingsOverlay(onDismiss: () -> Unit) =
         com.music.bitchord.ui.ai.AiSettingsSheet(onDismiss = onDismiss)
+
+    override val relatedTracksAvailable: Boolean get() = true
+
+    override fun cachedRelatedTracks(song: Song): List<Song>? =
+        com.music.bitchord.data.YtMusicRepository.cachedRelatedTracks(song)
+
+    override suspend fun loadRelatedTracks(song: Song): Result<List<Song>> =
+        com.music.bitchord.data.YtMusicRepository.relatedTracks(song)
 }
 
 /**
