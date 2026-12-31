@@ -2345,7 +2345,7 @@ fun NowPlayingScreen(
     // its own shape.
     fun clipStillBottomPx(): Float {
         val image = still()?.image ?: return 0f
-        if (!heroMode || image.width >= image.height || playerBounds.width <= 0) return 0f
+        if (!heroMode || relatedOpen || image.width >= image.height || playerBounds.width <= 0) return 0f
         return minOf(playerBounds.width * image.height / image.width.toFloat(), playerBounds.height.toFloat())
     }
     // 3:4 cover art: the still cover takes the frame a 3:4 animated cover has —
@@ -2353,13 +2353,13 @@ fun NowPlayingScreen(
     // square — rather than stopping above the credits. Not while a clip that
     // isn't itself portrait holds the banner: the sleeve hands its opacity to
     // that clip, and a taller still fading out under a shorter clip would leave
-    // its own bottom edge showing beneath it. Eased in and out, so a clip
-    // arriving after its cover, or the setting being flipped, reshapes the
-    // banner rather than cutting it.
+    // its own bottom edge showing beneath it. Also yields while the portrait
+    // "You might also like" drawer is open so the cover compresses cleanly above
+    // the title and transport controls instead of running behind them.
     val portraitCoverArt by PlayerSettings.portraitCoverArt.collectAsStateWithLifecycle()
     val portraitCoverT = animateFloatAsState(
-        targetValue = if (portraitCoverArt && heroMode && !videoMode && (heroClipMounted == null || clipPortrait)) 1f else 0f,
-        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        targetValue = if (portraitCoverArt && heroMode && !videoMode && !relatedOpen && (heroClipMounted == null || clipPortrait)) 1f else 0f,
+        animationSpec = tween(durationMillis = if (relatedOpen) 260 else 360, easing = FastOutSlowInEasing),
         label = "portraitCover",
     )
     fun portraitCoverBottomPx(): Float {
@@ -3026,7 +3026,7 @@ fun NowPlayingScreen(
                             seamTarget = {
                                 val stillBottom = stillBottomPx()
                                 when {
-                                    clipPortrait -> clipBottom
+                                    clipPortrait && !relatedOpen -> clipBottom
                                     stillBottom > 0f -> with(density) { stillBottom.toDp() }
                                     heroMode -> heroHeight
                                     else -> 0.dp
@@ -3083,7 +3083,7 @@ fun NowPlayingScreen(
                         val stillStart = remember(clip.url) { if (standby) null else stillAtMount() }
                         var slotAspect by remember { mutableFloatStateOf(0f) }
                         val fullscreen = fullCanvasWindow && clip.source == CanvasSource.SPOTIFY
-                        val portrait = !fullscreen && slotAspect > 0f && slotAspect < 1f
+                        val portrait = !fullscreen && !relatedOpen && slotAspect > 0f && slotAspect < 1f
                         val bottom = if (portrait) canvasBottom(slotAspect) else 0.dp
 
                         CanvasArtworkPlayer(
@@ -4266,11 +4266,12 @@ fun NowPlayingScreen(
                                 // Collapsed, the sleeve is the way back: tapping the
                                 // thumbnail puts the queue or the lyrics away again.
                                 .then(
-                                    if (queueOpen || lyricsOpen || aiSummaryOpen) {
+                                    if (queueOpen || lyricsOpen || aiSummaryOpen || relatedOpen) {
                                         Modifier.clickable {
                                             queueOpen = false
                                             closeLyrics()
                                             closeAiSummary()
+                                            closeRelated()
                                         }
                                     } else {
                                         Modifier
@@ -4278,17 +4279,22 @@ fun NowPlayingScreen(
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val relatedChromeAlpha by animateFloatAsState(
+                                targetValue = if (relatedOpen) 0f else 1f,
+                                animationSpec = tween(durationMillis = 160),
+                                label = "relatedChromeAlpha",
+                            )
                             // Measured stats stay on the sleeve's bottom centre. They
-                            // fade away with Spotify's lower control deck rather than
-                            // following the compact credits to the bottom edge.
-                            WhileShown({ !collapsePastHalf }) {
+                            // fade away with Spotify's lower control deck and while
+                            // the portrait related drawer compresses the artwork.
+                            WhileShown({ !collapsePastHalf && relatedChromeAlpha > 0.01f }) {
                                 SleeveNerdStats(
                                     song = song,
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
                                         .padding(horizontal = 10.dp, vertical = 8.dp)
                                         .graphicsLayer {
-                                            alpha = (1f - p() * 2f) * spotifyChromeAlpha
+                                            alpha = (1f - p() * 2f) * spotifyChromeAlpha * relatedChromeAlpha
                                             // Full screen, the art runs on past the
                                             // card's foot (the banner dissolving there,
                                             // or a Canvas to the screen's edges), so

@@ -1,0 +1,4 @@
+Notava v1.4.1 — Öneriler Çekmecesi Kapak Düzeltmesi
+• "Bunları da beğenebilirsin" çekmecesi açıkken 3:4 tam boy albüm kapağı ve dikey Canvas'ın şarkı adı, zaman çubuğu ve kontrollerin arkasına taşması düzeltildi; kapak artık başlığın üstüne yumuşakça sıkışır.
+• Çekmece açıkken Best Part hapı ve teknik katman yumuşakça gizlenerek başlıkla çakışma önlendi.
+• Sıkışan üst albüm kapağına dokunarak da çekmece kapatılabilir.

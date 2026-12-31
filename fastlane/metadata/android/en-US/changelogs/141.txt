@@ -1,0 +1,4 @@
+Notava v1.4.1 — Related Drawer Cover Art Polish
+• Fixed 3:4 portrait full-bleed cover art and portrait Canvas overlapping the song title, scrubber, and playback controls when the "You might also like" drawer is open; artwork now compresses smoothly above the title.
+• Smoothly hides the Best Part pill & stats overlay while the related drawer is open to avoid crowding the title.
+• Tapping the compressed album cover now also dismisses the related drawer.
