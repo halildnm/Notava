@@ -76,7 +76,8 @@ jobs:
           set -euo pipefail
           SPEC="linux/packaging/rpm/notava-linux.spec"
           TAG="${GITHUB_REF_NAME:-linux-v1.0.0-alpha.1}"
-          TOPDIR="$PWD/rpmbuild"
+          TOPDIR="/tmp/rpmbuild"
+          rm -rf "$TOPDIR"
           mkdir -p "$TOPDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
           tar --exclude='.git' --exclude='linux/target' \
             --transform="s,^\.,Notava-${TAG}," \

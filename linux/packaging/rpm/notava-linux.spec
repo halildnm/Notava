@@ -1,3 +1,5 @@
+%global _lto_cflags %{nil}
+
 Name:           notava-linux
 Version:        1.0.0~alpha.1
 Release:        1%{?dist}

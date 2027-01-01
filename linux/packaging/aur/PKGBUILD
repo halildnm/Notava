@@ -9,6 +9,7 @@ url="https://github.com/halildnm/Notava"
 license=('GPL-3.0-only')
 depends=('gtk4' 'libadwaita' 'mpv' 'sqlite' 'yt-dlp' 'hicolor-icon-theme')
 makedepends=('cargo' 'pkgconf' 'gcc')
+options=('!lto')
 source=("${pkgname}-${_tag}.tar.gz::https://github.com/halildnm/Notava/archive/refs/tags/${_tag}.tar.gz")
 sha256sums=('SKIP')
 
