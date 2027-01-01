@@ -2,26 +2,42 @@
 
 Native Linux music player for [Notava](https://github.com/halildnm/Notava), built from scratch in **Rust + GTK4 / Libadwaita + libmpv**.
 
-## Phase 1 (`linux-v1.0.0-alpha.1`) Features
+## Features (`linux-v1.0.0-alpha.1.2`)
 - **Direct YouTube Music browsing & search** via native Rust InnerTube (`WEB_REMIX`)
-- **Gapless audio playback** via `libmpv` (PipeWire / PulseAudio / ALSA) + `yt-dlp` stream resolver with 2-hour TTL cache
+- **Resilient gapless audio playback** via `libmpv` (PipeWire / PulseAudio / ALSA) with multi-client `yt-dlp --dump-single-json`, live stream probing, local HTTP/1.1 loopback relay (preserving HTTP headers & IPv4 affinity), native InnerTube fallback, and automatic retry
+- **Built-in in-app updater** with SHA-256 verification and one-click in-place upgrades via `pkexec` (`dnf upgrade` / `pacman -U` / `apt-get install`) — no need to uninstall previous versions
 - **Full-screen blurred-artwork player** with synced lyrics (`BetterLyrics`, `LyricsPlus`, `LRCLIB`, `YouTube Music`), editable queue, and YouTube Music's pure **"You might also like" / "Bunları da beğenebilirsin"** 4-row horizontal column drawer
 - **Compact Mini Player window** (`Ctrl+M`)
 - **Linux desktop integration:** MPRIS2 (`org.mpris.MediaPlayer2`), system tray minimize-on-close (`StatusNotifierItem`), automatic **Turkish / English** localization, and full keyboard shortcuts
 
-## Installation
+## Installation & In-Place Upgrade
 
-### Fedora (RPM)
+### Fedora / openSUSE (RPM)
 `mpv-libs` is packaged in RPM Fusion Free on Fedora:
 ```bash
+# First-time setup (skip if RPM Fusion Free is already enabled)
 sudo dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-sudo dnf install ./notava-linux-1.0.0~alpha.1.1-1.fc*.x86_64.rpm
+
+# Install
+sudo dnf install -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0.alpha.1.2-1.fc*.x86_64.rpm
+
+# Upgrade in place (no uninstall needed)
+sudo dnf upgrade -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0.alpha.1.2-1.fc*.x86_64.rpm
 ```
 
-### Arch Linux (PKGBUILD)
-Download `PKGBUILD` from the release page and run:
+### Arch Linux (Pre-built package or PKGBUILD)
 ```bash
+# Fast in-place install / upgrade (no compilation)
+sudo pacman -U ./notava-linux-1.0.0alpha1.2-1-x86_64.pkg.tar.zst
+
+# Or build from PKGBUILD
 makepkg -si
+```
+
+### Ubuntu / Debian (DEB)
+```bash
+# Install / upgrade in place
+sudo apt install -y ./notava-linux_1.0.0.alpha.1.2-1_amd64.deb
 ```
 
 ### Build from Source

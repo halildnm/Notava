@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_tag:
-        description: 'Existing or new release tag to publish (e.g. linux-v1.0.0-alpha.1.1)'
+        description: 'Existing or new release tag to publish (e.g. linux-v1.0.0-alpha.1.2)'
         required: false
         type: string
       source_run_id:
@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   test-and-lint:
-    name: Test, Clippy & Release Build (Ubuntu 24.04)
+    name: Test, Clippy, Release Build & DEB (Ubuntu 24.04)
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.source_run_id == '' }}
     runs-on: ubuntu-24.04
     defaults:
@@ -61,6 +61,50 @@ jobs:
 
       - name: Release build
         run: cargo build --release -p notava-linux
+
+      - name: Build Debian .deb package
+        run: |
+          set -euo pipefail
+          RAW_VER=$(grep '^version = ' Cargo.toml | head -n 1 | cut -d'"' -f2)
+          DEB_VER="${RAW_VER//-/\~}-1"
+          PKGDIR="/tmp/notava-linux_${DEB_VER}_amd64"
+          rm -rf "$PKGDIR" dist-deb
+          mkdir -p "$PKGDIR/DEBIAN" \
+            "$PKGDIR/usr/bin" \
+            "$PKGDIR/usr/share/applications" \
+            "$PKGDIR/usr/share/metainfo" \
+            "$PKGDIR/usr/share/icons/hicolor/scalable/apps" \
+            "$PKGDIR/usr/share/icons/hicolor/symbolic/apps" \
+            dist-deb
+          install -Dm755 target/release/notava "$PKGDIR/usr/bin/notava"
+          install -Dm644 data/io.github.halildnm.Notava.desktop "$PKGDIR/usr/share/applications/io.github.halildnm.Notava.desktop"
+          install -Dm644 data/io.github.halildnm.Notava.metainfo.xml "$PKGDIR/usr/share/metainfo/io.github.halildnm.Notava.metainfo.xml"
+          install -Dm644 data/icons/hicolor/scalable/apps/io.github.halildnm.Notava.svg "$PKGDIR/usr/share/icons/hicolor/scalable/apps/io.github.halildnm.Notava.svg"
+          install -Dm644 data/icons/hicolor/symbolic/apps/io.github.halildnm.Notava-symbolic.svg "$PKGDIR/usr/share/icons/hicolor/symbolic/apps/io.github.halildnm.Notava-symbolic.svg"
+          cat > "$PKGDIR/DEBIAN/control" <<EOF
+          Package: notava-linux
+          Version: ${DEB_VER}
+          Section: sound
+          Priority: optional
+          Architecture: amd64
+          Maintainer: halildnm <https://github.com/halildnm/Notava>
+          Depends: libgtk-4-1, libadwaita-1-0, libmpv2, libsqlite3-0, libdbus-1-3, yt-dlp, hicolor-icon-theme
+          Recommends: policykit-1
+          Suggests: nodejs
+          Homepage: https://github.com/halildnm/Notava
+          Description: Native GTK4/Libadwaita YouTube Music player with libmpv and synced lyrics
+          EOF
+          DEB_OUT="dist-deb/notava-linux_${DEB_VER}_amd64.deb"
+          dpkg-deb --build --root-owner-group "$PKGDIR" "$DEB_OUT"
+          dpkg-deb --info "$DEB_OUT"
+          dpkg-deb --contents "$DEB_OUT"
+
+      - name: Upload DEB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: notava-linux-deb
+          path: linux/dist-deb/*.deb
+          if-no-files-found: error
 
   build-rpm:
     name: Build Fedora RPM
@@ -118,7 +162,7 @@ jobs:
           if-no-files-found: error
 
   validate-aur:
-    name: Validate Arch PKGBUILD
+    name: Build & Validate Arch Package
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.source_run_id == '' }}
     runs-on: ubuntu-latest
     container:
@@ -139,7 +183,7 @@ jobs:
           if [[ "$TAG" != linux-v* ]]; then
             TAG=$(grep '^_tag=' linux/packaging/aur/PKGBUILD | cut -d= -f2)
           fi
-          mkdir -p /home/builder/pkg
+          mkdir -p /home/builder/pkg dist-arch
           cp linux/packaging/aur/PKGBUILD /home/builder/pkg/PKGBUILD
           tar --exclude='.git' --exclude='linux/target' \
             --transform="s,^\.,Notava-${TAG}," \
@@ -147,18 +191,23 @@ jobs:
           sed -i "s|^source=.*|source=(\"notava-linux-${TAG}.tar.gz\")|" /home/builder/pkg/PKGBUILD
           chown -R builder:builder /home/builder/pkg
           su - builder -c "cd /home/builder/pkg && makepkg -f --noconfirm"
-          PKG_FILE=$(find /home/builder/pkg -name '*.pkg.tar.*' | head -n 1)
-          echo "Built Arch package: $PKG_FILE"
+          echo "All built Arch packages:"
+          find /home/builder/pkg -name '*.pkg.tar.*' -ls
+          PKG_FILE=$(find /home/builder/pkg -name '*.pkg.tar.*' ! -name '*-debug-*' | head -n 1)
+          test -n "$PKG_FILE"
+          echo "Selected Arch package: $PKG_FILE"
           tar -tf "$PKG_FILE" | grep -E "usr/bin/notava|io\.github\.halildnm\.Notava\.(desktop|metainfo\.xml|svg)"
+          cp "$PKG_FILE" dist-arch/
           su - builder -c "cd /home/builder/pkg && makepkg --printsrcinfo" > /tmp/.SRCINFO.generated
           cat /tmp/.SRCINFO.generated
 
-      - name: Upload AUR packaging files
+      - name: Upload Arch package & AUR packaging files
         uses: actions/upload-artifact@v4
         with:
           name: notava-linux-aur
           include-hidden-files: true
           path: |
+            dist-arch/*.pkg.tar.*
             linux/packaging/aur/PKGBUILD
             linux/packaging/aur/.SRCINFO
           if-no-files-found: error
@@ -178,11 +227,19 @@ jobs:
           name: notava-linux-rpm
           path: release-linux
 
-      - name: Download AUR artifact (current run)
+      - name: Download AUR & Arch package artifact (current run)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.source_run_id == '' }}
         uses: actions/download-artifact@v4
         with:
           name: notava-linux-aur
+          path: release-linux
+
+      - name: Download DEB artifact (current run)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.source_run_id == '' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: notava-linux-deb
           path: release-linux
 
       - name: Download RPM artifact (source run)
@@ -194,11 +251,21 @@ jobs:
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Download AUR artifact (source run)
+      - name: Download AUR & Arch package artifact (source run)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.source_run_id != '' }}
         uses: actions/download-artifact@v4
         with:
           name: notava-linux-aur
+          path: release-linux
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download DEB artifact (source run)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.source_run_id != '' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: notava-linux-deb
           path: release-linux
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -215,10 +282,15 @@ jobs:
           if [[ "$EVENT_NAME" == "workflow_dispatch" && -n "$PUBLISH_TAG" ]]; then
             TAG="$PUBLISH_TAG"
           fi
+          # Flatten nested artifact directories if any (e.g. dist-arch/, linux/packaging/aur/)
+          find release-linux -mindepth 2 -type f -exec mv -f {} release-linux/ \;
+          find release-linux -mindepth 1 -type d -empty -delete
           if [[ -f release-linux/.SRCINFO ]]; then
             mv release-linux/.SRCINFO release-linux/SRCINFO
           fi
-          for f in release-linux/*~*.rpm; do
+          # Normalize ~ -> . in RPM and DEB filenames before hashing so checksums match GitHub asset names
+          for f in release-linux/*~*.rpm release-linux/*~*.deb; do
+            [[ -e "$f" ]] || continue
             mv "$f" "${f//\~/.}"
           done
           ls -la release-linux
@@ -230,29 +302,49 @@ jobs:
             PRERELEASE_FLAG="--prerelease"
           fi
 
-          RPM_NAME=$(ls release-linux/*.rpm | xargs -n1 basename | head -n 1)
+          RPM_NAME=$(find release-linux -maxdepth 1 -name '*.rpm' -printf '%f\n' | head -n 1)
+          ARCH_PKG_NAME=$(find release-linux -maxdepth 1 -name '*.pkg.tar.*' ! -name '*-debug-*' -printf '%f\n' | head -n 1)
+          DEB_NAME=$(find release-linux -maxdepth 1 -name '*.deb' -printf '%f\n' | head -n 1)
+
           {
             echo "## Notava Linux ${TAG}"
             echo ""
             echo "Native Linux desktop music player built with **Rust + GTK4 / Libadwaita + libmpv**."
             echo ""
+            echo "### Highlights"
+            echo "- Fixes stream **\"loading failed\"** errors (multi-client \`yt-dlp --dump-single-json\`, live stream probing, local HTTP/1.1 loopback relay preserving headers & IPv4 affinity, native InnerTube fallback, diagnostic \`libmpv\` error logging, single auto-retry)."
+            echo "- Adds **built-in in-app updates**: future releases notify you automatically inside Notava and upgrade in place with one click via \`pkexec\` — no uninstalling required."
+            echo ""
             echo "### Downloads / İndirme"
-            echo "- **Fedora / openSUSE:** \`${RPM_NAME}\` *(Requires RPM Fusion Free for \`mpv-libs\` on Fedora)*"
-            echo "- **Arch Linux (AUR):** \`PKGBUILD\` & \`SRCINFO\` *(rename \`SRCINFO\` → \`.SRCINFO\` for AUR)*"
+            [[ -n "$RPM_NAME" ]] && echo "- **Fedora / openSUSE:** \`${RPM_NAME}\` *(Requires RPM Fusion Free for \`mpv-libs\` on Fedora)*"
+            [[ -n "$ARCH_PKG_NAME" ]] && echo "- **Arch Linux:** \`${ARCH_PKG_NAME}\` *(instant \`pacman -U\`), plus \`PKGBUILD\` & \`SRCINFO\`*"
+            [[ -n "$DEB_NAME" ]] && echo "- **Ubuntu / Debian:** \`${DEB_NAME}\`"
             echo "- **Checksums:** \`SHA256SUMS.txt\`"
             echo ""
-            echo "### Install (Fedora)"
-            echo "\`\`\`bash"
-            echo "sudo dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-\$(rpm -E %fedora).noarch.rpm"
-            echo "sudo dnf install ./${RPM_NAME}"
-            echo "\`\`\`"
-            echo ""
-            echo "### Install / Upgrade (Arch Linux)"
-            echo "\`\`\`bash"
-            echo "rm -rf /tmp/notava-aur && mkdir -p /tmp/notava-aur && cd /tmp/notava-aur && \\"
-            echo "curl -fLO https://github.com/halildnm/Notava/releases/download/${TAG}/PKGBUILD && \\"
-            echo "makepkg -si"
-            echo "\`\`\`"
+            if [[ -n "$RPM_NAME" ]]; then
+              echo "### In-Place Upgrade / Install (Fedora)"
+              echo "\`\`\`bash"
+              echo "curl -fLO https://github.com/halildnm/Notava/releases/download/${TAG}/${RPM_NAME}"
+              echo "sudo dnf upgrade -y --setopt=localpkg_gpgcheck=0 ./${RPM_NAME} || sudo dnf install -y --setopt=localpkg_gpgcheck=0 ./${RPM_NAME}"
+              echo "\`\`\`"
+              echo ""
+            fi
+            if [[ -n "$ARCH_PKG_NAME" ]]; then
+              echo "### In-Place Upgrade / Install (Arch Linux)"
+              echo "\`\`\`bash"
+              echo "curl -fLO https://github.com/halildnm/Notava/releases/download/${TAG}/${ARCH_PKG_NAME}"
+              echo "sudo pacman -U --noconfirm ./${ARCH_PKG_NAME}"
+              echo "\`\`\`"
+              echo ""
+            fi
+            if [[ -n "$DEB_NAME" ]]; then
+              echo "### In-Place Upgrade / Install (Ubuntu / Debian)"
+              echo "\`\`\`bash"
+              echo "curl -fLO https://github.com/halildnm/Notava/releases/download/${TAG}/${DEB_NAME}"
+              echo "sudo apt install -y ./${DEB_NAME}"
+              echo "\`\`\`"
+              echo ""
+            fi
           } > release-notes.md
 
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then

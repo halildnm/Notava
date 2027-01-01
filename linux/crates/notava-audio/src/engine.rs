@@ -8,8 +8,16 @@ use tracing::{info, warn};
 
 #[derive(Debug, Clone)]
 pub enum AudioCommand {
-    PlayUrl { url: String, title: String },
-    AppendGapless { url: String },
+    PlayUrl {
+        url: String,
+        title: String,
+        user_agent: Option<String>,
+        referrer: Option<String>,
+        headers: Vec<(String, String)>,
+    },
+    AppendGapless {
+        url: String,
+    },
     Pause,
     Resume,
     TogglePause,
@@ -28,6 +36,7 @@ pub struct PlaybackSnapshot {
     pub duration_secs: f64,
     pub volume: f64,
     pub track_ended_nonce: u64,
+    pub error_nonce: u64,
     pub error: Option<String>,
 }
 
@@ -40,6 +49,7 @@ impl Default for PlaybackSnapshot {
             duration_secs: 0.0,
             volume: 85.0,
             track_ended_nonce: 0,
+            error_nonce: 0,
             error: None,
         }
     }
@@ -122,6 +132,70 @@ unsafe fn set_opt(handle: *mut mpv_sys::mpv_handle, key: &str, val: &str) {
     }
 }
 
+unsafe fn set_prop_str(handle: *mut mpv_sys::mpv_handle, key: &str, val: &str) {
+    if let (Ok(k), Ok(v)) = (CString::new(key), CString::new(val)) {
+        let rc = mpv_sys::mpv_set_property_string(handle, k.as_ptr(), v.as_ptr());
+        if rc < 0 {
+            warn!("mpv property {key} ignored: {}", mpv_err(rc));
+        }
+    }
+}
+
+/// Applies per-stream HTTP identity (`user-agent`, `referrer`, and `http-header-fields`)
+/// using `MPV_FORMAT_NODE_ARRAY` so values containing commas (e.g. `Accept-Language`)
+/// are preserved verbatim.
+unsafe fn set_http_headers(
+    handle: *mut mpv_sys::mpv_handle,
+    user_agent: Option<&str>,
+    referrer: Option<&str>,
+    headers: &[(String, String)],
+) {
+    set_prop_str(handle, "user-agent", user_agent.unwrap_or("libmpv"));
+    set_prop_str(handle, "referrer", referrer.unwrap_or(""));
+
+    let cstrings: Vec<CString> = headers
+        .iter()
+        .filter(|(k, _)| !k.trim().is_empty())
+        .filter_map(|(k, v)| CString::new(format!("{k}: {v}")).ok())
+        .collect();
+
+    let mut nodes: Vec<mpv_sys::mpv_node> = cstrings
+        .iter()
+        .map(|s| mpv_sys::mpv_node {
+            u: mpv_sys::mpv_node_u {
+                string: s.as_ptr().cast_mut(),
+            },
+            format: mpv_sys::MPV_FORMAT_STRING,
+        })
+        .collect();
+
+    let mut list = mpv_sys::mpv_node_list {
+        num: nodes.len() as c_int,
+        values: if nodes.is_empty() {
+            std::ptr::null_mut()
+        } else {
+            nodes.as_mut_ptr()
+        },
+        keys: std::ptr::null_mut(),
+    };
+
+    let mut root = mpv_sys::mpv_node {
+        u: mpv_sys::mpv_node_u { list: &mut list },
+        format: mpv_sys::MPV_FORMAT_NODE_ARRAY,
+    };
+
+    let rc = mpv_sys::mpv_set_property(
+        handle,
+        c"http-header-fields".as_ptr(),
+        mpv_sys::MPV_FORMAT_NODE,
+        (&mut root as *mut mpv_sys::mpv_node).cast::<c_void>(),
+    );
+    if rc < 0 {
+        warn!("mpv http-header-fields ignored: {}", mpv_err(rc));
+    }
+    // `cstrings`, `nodes`, `list`, and `root` stay alive until after `mpv_set_property` returns.
+}
+
 unsafe fn observe(handle: *mut mpv_sys::mpv_handle, name: &str, format: c_int, id: u64) {
     if let Ok(n) = CString::new(name) {
         mpv_sys::mpv_observe_property(handle, id, n.as_ptr(), format);
@@ -140,6 +214,43 @@ unsafe fn run_cmd(handle: *mut mpv_sys::mpv_handle, args: &[&str]) -> Result<()>
         Err(anyhow!("mpv command {:?} failed: {}", args, mpv_err(rc)))
     } else {
         Ok(())
+    }
+}
+
+fn should_replace_log_error(
+    current: Option<&(c_int, String)>,
+    new_level: c_int,
+    new_text: &str,
+) -> bool {
+    let is_high_signal = |s: &str| {
+        s.contains("403")
+            || s.contains("404")
+            || s.contains("HTTP")
+            || s.contains("TLS")
+            || s.contains("SSL")
+            || s.contains("Server returned")
+    };
+    match current {
+        None => true,
+        Some((prev_level, prev_text)) => {
+            if is_high_signal(new_text) && !is_high_signal(prev_text) {
+                true
+            } else if is_high_signal(prev_text) && !is_high_signal(new_text) {
+                false
+            } else {
+                new_level < *prev_level
+            }
+        }
+    }
+}
+
+fn compact_log_text(text: &str) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= 200 {
+        trimmed.to_string()
+    } else {
+        let cut: String = trimmed.chars().take(200).collect();
+        format!("{cut}…")
     }
 }
 
@@ -176,6 +287,11 @@ fn run_mpv_thread(
         set_opt(handle, "demuxer-max-bytes", "32MiB");
         set_opt(handle, "demuxer-readahead-secs", "20");
         set_opt(handle, "network-timeout", "15");
+        set_opt(
+            handle,
+            "stream-lavf-o",
+            "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5",
+        );
         set_opt(handle, "ytdl", "no");
         set_opt(
             handle,
@@ -190,6 +306,8 @@ fn run_mpv_thread(
             let _ = ready_tx.send(Err(anyhow!("mpv_initialize failed: {err}")));
             return;
         }
+
+        let _ = mpv_sys::mpv_request_log_messages(handle, c"warn".as_ptr());
 
         observe(handle, "pause", mpv_sys::MPV_FORMAT_FLAG, 1);
         observe(handle, "time-pos", mpv_sys::MPV_FORMAT_DOUBLE, 2);
@@ -209,26 +327,37 @@ fn run_mpv_thread(
     let mut core_idle = true;
     let mut buffering = false;
     let mut suppress_next_eof = false;
+    let mut last_log_error: Option<(c_int, String)> = None;
     let mut running = true;
 
     while running {
         while let Ok(cmd) = cmd_rx.try_recv() {
             match cmd {
-                AudioCommand::PlayUrl { url, title } => {
+                AudioCommand::PlayUrl {
+                    url,
+                    title,
+                    user_agent,
+                    referrer,
+                    headers,
+                } => {
                     suppress_next_eof = true;
+                    last_log_error = None;
                     state.error = None;
                     state.position_secs = 0.0;
                     state.duration_secs = 0.0;
                     state.buffering = true;
-                    if let Ok(k) = CString::new("force-media-title") {
-                        if let Ok(v) = CString::new(title) {
-                            unsafe {
-                                mpv_sys::mpv_set_property_string(handle, k.as_ptr(), v.as_ptr())
-                            };
-                        }
+                    unsafe {
+                        set_http_headers(
+                            handle,
+                            user_agent.as_deref(),
+                            referrer.as_deref(),
+                            &headers,
+                        );
+                        set_prop_str(handle, "force-media-title", &title);
                     }
                     if let Err(e) = unsafe { run_cmd(handle, &["loadfile", &url, "replace"]) } {
                         state.error = Some(e.to_string());
+                        state.error_nonce += 1;
                         state.buffering = false;
                         state.playing = false;
                     } else {
@@ -304,6 +433,7 @@ fn run_mpv_thread(
                 }
                 AudioCommand::Stop => {
                     suppress_next_eof = true;
+                    last_log_error = None;
                     let _ = unsafe { run_cmd(handle, &["stop"]) };
                     state.playing = false;
                     state.buffering = false;
@@ -330,6 +460,50 @@ fn run_mpv_thread(
 
         match event.event_id {
             mpv_sys::MPV_EVENT_SHUTDOWN => break,
+            mpv_sys::MPV_EVENT_LOG_MESSAGE if !event.data.is_null() => {
+                let msg = unsafe { &*(event.data.cast::<mpv_sys::mpv_event_log_message>()) };
+                let prefix = if msg.prefix.is_null() {
+                    "mpv".to_string()
+                } else {
+                    unsafe { CStr::from_ptr(msg.prefix) }
+                        .to_string_lossy()
+                        .into_owned()
+                };
+                let level = if msg.level.is_null() {
+                    "warn".to_string()
+                } else {
+                    unsafe { CStr::from_ptr(msg.level) }
+                        .to_string_lossy()
+                        .into_owned()
+                };
+                let text = if msg.text.is_null() {
+                    String::new()
+                } else {
+                    unsafe { CStr::from_ptr(msg.text) }
+                        .to_string_lossy()
+                        .into_owned()
+                };
+                let compact = compact_log_text(&text);
+                if !compact.is_empty() {
+                    warn!("libmpv [{prefix}] {level}: {compact}");
+                    let relevant_prefix = matches!(
+                        prefix.as_str(),
+                        "ffmpeg" | "stream" | "demux" | "ao" | "cplayer" | "http" | "tls"
+                    ) || prefix.starts_with("ffmpeg/");
+                    if msg.log_level <= mpv_sys::MPV_LOG_LEVEL_ERROR
+                        || (msg.log_level <= mpv_sys::MPV_LOG_LEVEL_WARN && relevant_prefix)
+                    {
+                        let summary = format!("{prefix}: {compact}");
+                        if should_replace_log_error(
+                            last_log_error.as_ref(),
+                            msg.log_level,
+                            &summary,
+                        ) {
+                            last_log_error = Some((msg.log_level, summary));
+                        }
+                    }
+                }
+            }
             mpv_sys::MPV_EVENT_START_FILE => {
                 suppress_next_eof = false;
                 state.buffering = true;
@@ -338,6 +512,7 @@ fn run_mpv_thread(
             mpv_sys::MPV_EVENT_FILE_LOADED => {
                 state.buffering = false;
                 state.error = None;
+                last_log_error = None;
                 changed = true;
             }
             mpv_sys::MPV_EVENT_END_FILE if !event.data.is_null() => {
@@ -352,7 +527,13 @@ fn run_mpv_thread(
                         }
                     }
                     mpv_sys::MPV_END_FILE_REASON_ERROR => {
-                        state.error = Some(mpv_err(end.error));
+                        let base = mpv_err(end.error);
+                        let combined = match last_log_error.take() {
+                            Some((_, detail)) => format!("{base} ({detail})"),
+                            None => base,
+                        };
+                        state.error = Some(combined);
+                        state.error_nonce += 1;
                         state.playing = false;
                         state.buffering = false;
                         changed = true;
@@ -450,5 +631,29 @@ mod tests {
         let engine = MpvEngine::start(65.0).expect("libmpv should start after LC_NUMERIC=C");
         engine.send(AudioCommand::Shutdown);
         std::thread::sleep(std::time::Duration::from_millis(80));
+    }
+
+    #[test]
+    fn mpv_engine_accepts_headers_and_increments_error_nonce_on_missing_file() {
+        let engine = MpvEngine::start(60.0).expect("libmpv should start");
+        engine.send(AudioCommand::PlayUrl {
+            url: "/nonexistent/notava-test-missing-audio.opus".into(),
+            title: "Test".into(),
+            user_agent: Some("NotavaTest/1.0".into()),
+            referrer: Some("https://www.youtube.com/".into()),
+            headers: vec![("Accept-Language".into(), "tr-TR,tr;q=0.9,en;q=0.8".into())],
+        });
+        let mut saw_error = false;
+        for _ in 0..30 {
+            let snap = engine.snapshot();
+            if snap.error_nonce > 0 && snap.error.is_some() {
+                saw_error = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        engine.send(AudioCommand::Shutdown);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        assert!(saw_error, "expected libmpv error_nonce to increment");
     }
 }

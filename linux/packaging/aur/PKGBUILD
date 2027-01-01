@@ -1,15 +1,19 @@
 # Maintainer: halildnm <https://github.com/halildnm/Notava>
 pkgname=notava-linux
-_tag=linux-v1.0.0-alpha.1.1
-pkgver=1.0.0alpha1.1
+_tag=linux-v1.0.0-alpha.1.2
+pkgver=1.0.0alpha1.2
 pkgrel=1
 pkgdesc="Native GTK4/Libadwaita YouTube Music player with libmpv and synced lyrics"
 arch=('x86_64' 'aarch64')
 url="https://github.com/halildnm/Notava"
 license=('GPL-3.0-only')
 depends=('gtk4' 'libadwaita' 'mpv' 'sqlite' 'yt-dlp' 'hicolor-icon-theme')
+optdepends=(
+  'deno: JavaScript runtime for full yt-dlp YouTube support'
+  'nodejs: Alternative JavaScript runtime for yt-dlp'
+)
 makedepends=('cargo' 'pkgconf' 'gcc')
-options=('!lto')
+options=('!lto' '!debug')
 source=("${pkgname}-${_tag}.tar.gz::https://github.com/halildnm/Notava/archive/refs/tags/${_tag}.tar.gz")
 sha256sums=('SKIP')
 

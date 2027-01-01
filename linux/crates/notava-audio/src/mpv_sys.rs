@@ -9,20 +9,49 @@ pub const MPV_FORMAT_STRING: c_int = 1;
 pub const MPV_FORMAT_FLAG: c_int = 3;
 pub const MPV_FORMAT_INT64: c_int = 4;
 pub const MPV_FORMAT_DOUBLE: c_int = 5;
+pub const MPV_FORMAT_NODE: c_int = 6;
+pub const MPV_FORMAT_NODE_ARRAY: c_int = 7;
 
 pub const MPV_EVENT_NONE: c_int = 0;
 pub const MPV_EVENT_SHUTDOWN: c_int = 1;
+pub const MPV_EVENT_LOG_MESSAGE: c_int = 2;
 pub const MPV_EVENT_START_FILE: c_int = 6;
 pub const MPV_EVENT_END_FILE: c_int = 7;
 pub const MPV_EVENT_FILE_LOADED: c_int = 8;
 pub const MPV_EVENT_IDLE: c_int = 11;
 pub const MPV_EVENT_PROPERTY_CHANGE: c_int = 22;
 
+pub const MPV_LOG_LEVEL_ERROR: c_int = 20;
+pub const MPV_LOG_LEVEL_WARN: c_int = 30;
+
 pub const MPV_END_FILE_REASON_EOF: c_int = 0;
 pub const MPV_END_FILE_REASON_STOP: c_int = 2;
 pub const MPV_END_FILE_REASON_QUIT: c_int = 3;
 pub const MPV_END_FILE_REASON_ERROR: c_int = 4;
 pub const MPV_END_FILE_REASON_REDIRECT: c_int = 5;
+
+#[repr(C)]
+pub union mpv_node_u {
+    pub string: *mut c_char,
+    pub flag: c_int,
+    pub int64: i64,
+    pub double_: c_double,
+    pub list: *mut mpv_node_list,
+    pub ba: *mut c_void,
+}
+
+#[repr(C)]
+pub struct mpv_node {
+    pub u: mpv_node_u,
+    pub format: c_int,
+}
+
+#[repr(C)]
+pub struct mpv_node_list {
+    pub num: c_int,
+    pub values: *mut mpv_node,
+    pub keys: *mut *mut c_char,
+}
 
 #[repr(C)]
 pub struct mpv_event {
@@ -37,6 +66,14 @@ pub struct mpv_event_property {
     pub name: *const c_char,
     pub format: c_int,
     pub data: *mut c_void,
+}
+
+#[repr(C)]
+pub struct mpv_event_log_message {
+    pub prefix: *const c_char,
+    pub level: *const c_char,
+    pub text: *const c_char,
+    pub log_level: c_int,
 }
 
 #[repr(C)]
@@ -81,6 +118,7 @@ extern "C" {
         name: *const c_char,
         format: c_int,
     ) -> c_int;
+    pub fn mpv_request_log_messages(ctx: *mut mpv_handle, min_level: *const c_char) -> c_int;
     pub fn mpv_command(ctx: *mut mpv_handle, args: *const *const c_char) -> c_int;
     pub fn mpv_command_async(
         ctx: *mut mpv_handle,

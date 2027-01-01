@@ -3,11 +3,13 @@ use crate::platform::tray::TrayHandle;
 use crate::ui::artwork::ArtworkLoader;
 use notava_audio::{AudioCommand, MpvEngine, PlaybackQueue, PlaybackSnapshot, RepeatMode};
 use notava_core::{
-    AlbumOrPlaylistPage, AppDb, AppPaths, ArtistPage, HomeFeed, InnertubeClient, Lang,
-    SearchFilter, SearchHit, SearchSuggestions, Song, StreamResolveError, YtDlpResolver,
-    YtMusicRepo,
+    check_for_update, download_and_verify_update, install_update_package, manual_upgrade_command,
+    strings, AlbumOrPlaylistPage, AppDb, AppPaths, ArtistPage, HomeFeed, InnertubeClient, Lang,
+    SearchFilter, SearchHit, SearchSuggestions, Song, StreamProxy, StreamResolveError, UpdateInfo,
+    YtDlpResolver, YtMusicRepo,
 };
 use notava_lyrics::{LyricsRepository, LyricsResult};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tracing::{error, warn};
 
@@ -50,6 +52,11 @@ pub enum UiCommand {
     LoadRelated(Song),
     LoadLyrics(Song),
     CheckYtDlp,
+    CheckForUpdates {
+        manual: bool,
+    },
+    InstallUpdate(UpdateInfo),
+    RestartApp,
     SetLanguageSetting(String),
     SetMinimizeToTray(bool),
     ToggleMiniWindow,
@@ -94,6 +101,18 @@ pub enum UiEvent {
     StreamLoading(bool),
     StreamError(String),
     YtDlpStatus(Result<String, String>),
+    UpdateChecking,
+    UpdateAvailable(UpdateInfo),
+    UpdateUpToDate {
+        manual: bool,
+    },
+    UpdateProgress(String),
+    UpdateInstalled(String),
+    UpdateFailed {
+        message: String,
+        fallback_cmd: Option<String>,
+        release_url: String,
+    },
     RelatedLoading(String),
     RelatedLoaded {
         video_id: String,
@@ -117,12 +136,14 @@ pub enum UiEvent {
     Quit,
 }
 
-/// Shared application backend orchestrating InnerTube, yt-dlp, libmpv, Lyrics, MPRIS2, and Tray.
+/// Shared application backend orchestrating InnerTube, yt-dlp, StreamProxy, libmpv, Lyrics, MPRIS2, Tray, and Updater.
 pub struct AppBackend {
     pub rt: tokio::runtime::Handle,
     pub db: AppDb,
     pub repo: YtMusicRepo,
     pub ytdlp: YtDlpResolver,
+    pub proxy: StreamProxy,
+    pub cache_dir: PathBuf,
     pub lyrics: LyricsRepository,
     pub artwork: ArtworkLoader,
     pub mpv: MpvEngine,
@@ -133,6 +154,9 @@ pub struct AppBackend {
     pub lang: Arc<Mutex<Lang>>,
     play_gen: Arc<Mutex<u64>>,
     last_ended_nonce: Arc<Mutex<u64>>,
+    last_error_nonce: Arc<Mutex<u64>>,
+    retried_play_gen: Arc<Mutex<u64>>,
+    active_stream_url: Arc<Mutex<Option<(u64, String, String)>>>,
     prefetched_next_id: Arc<Mutex<Option<String>>>,
 }
 
@@ -156,6 +180,7 @@ impl AppBackend {
         let repo = YtMusicRepo::new(innertube.clone());
         let lyrics = LyricsRepository::new(innertube);
         let ytdlp = YtDlpResolver::new();
+        let proxy = StreamProxy::start(&rt)?;
         let artwork = ArtworkLoader::new(paths.artwork_cache_dir);
         let mpv = MpvEngine::start(initial_vol)?;
         let queue = Arc::new(Mutex::new(PlaybackQueue::new()));
@@ -167,6 +192,8 @@ impl AppBackend {
             db,
             repo,
             ytdlp,
+            proxy,
+            cache_dir: paths.cache_dir,
             lyrics,
             artwork,
             mpv,
@@ -177,10 +204,13 @@ impl AppBackend {
             lang: Arc::new(Mutex::new(initial_lang)),
             play_gen: Arc::new(Mutex::new(0)),
             last_ended_nonce: Arc::new(Mutex::new(0)),
+            last_error_nonce: Arc::new(Mutex::new(0)),
+            retried_play_gen: Arc::new(Mutex::new(0)),
+            active_stream_url: Arc::new(Mutex::new(None)),
             prefetched_next_id: Arc::new(Mutex::new(None)),
         });
 
-        // Bridge libmpv playback snapshots to GTK4 UI + MPRIS2 + Tray + automatic advance
+        // Bridge libmpv playback snapshots to GTK4 UI + MPRIS2 + Tray + automatic advance / retry
         let b = backend.clone();
         rt.spawn(async move {
             let mut rx = b.mpv.subscribe();
@@ -221,8 +251,63 @@ impl AppBackend {
                     b.advance_track(true);
                 }
 
-                if let Some(ref err) = snap.error {
-                    let _ = b.event_tx.send(UiEvent::StreamError(err.clone())).await;
+                // Gate error handling on error_nonce to prevent repeated toast spam
+                let new_error = {
+                    let mut last = b.last_error_nonce.lock().expect("error nonce lock");
+                    if snap.error_nonce > *last {
+                        *last = snap.error_nonce;
+                        snap.error.clone()
+                    } else {
+                        None
+                    }
+                };
+                if let Some(err) = new_error {
+                    let cur_gen = b.current_play_gen();
+                    let active = b
+                        .active_stream_url
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.clone())
+                        .filter(|(g, _, _)| *g == cur_gen);
+                    let current_song = b
+                        .queue
+                        .lock()
+                        .ok()
+                        .and_then(|q| q.current_track().cloned());
+
+                    let should_retry = if let (Some((_, ref vid, _)), Some(ref song)) =
+                        (&active, &current_song)
+                    {
+                        if song.local_path.is_none() && song.video_id == *vid {
+                            let mut retried = b.retried_play_gen.lock().expect("retried lock");
+                            if *retried != cur_gen {
+                                *retried = cur_gen;
+                                true
+                            } else {
+                                false
+                            }
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+
+                    if should_retry {
+                        if let (Some((_, vid, failed_url)), Some(song)) = (active, current_song) {
+                            warn!(
+                                "Playback failed for {vid} ({err}); retrying with fresh stream fallback"
+                            );
+                            b.ytdlp.invalidate(&vid);
+                            b.start_song_with_exclusion(song, cur_gen, Some(failed_url));
+                        }
+                    } else {
+                        let msg = format!(
+                            "{} {err}",
+                            notava_core::strings(b.current_lang()).stream_error_prefix
+                        );
+                        let _ = b.event_tx.send(UiEvent::StreamError(msg)).await;
+                    }
                 }
                 let _ = b.event_tx.send(UiEvent::PlaybackUpdated(snap)).await;
 
@@ -278,6 +363,9 @@ impl AppBackend {
         if let Ok(mut p) = self.prefetched_next_id.lock() {
             *p = None;
         }
+        if let Ok(mut active) = self.active_stream_url.lock() {
+            *active = None;
+        }
         if let Ok(q) = self.queue.lock() {
             self.emit(UiEvent::TrackChanged {
                 song: Some(song.clone()),
@@ -285,7 +373,6 @@ impl AppBackend {
                 current_index: q.current_index(),
             });
         }
-        self.emit(UiEvent::StreamLoading(true));
 
         let b = self.clone();
         let art_song = song.clone();
@@ -301,43 +388,87 @@ impl AppBackend {
             });
         });
 
-        // Resolve stream URL (local path or yt-dlp) and start playback
+        self.start_song_with_exclusion(song, gen, None);
+    }
+
+    fn start_song_with_exclusion(
+        self: &Arc<Self>,
+        song: Song,
+        gen: u64,
+        excluded_url: Option<String>,
+    ) {
+        self.emit(UiEvent::StreamLoading(true));
+
         let b = self.clone();
         self.rt.spawn(async move {
-            let url = if let Some(path) = &song.local_path {
-                path.to_string_lossy().into_owned()
-            } else {
-                match b.ytdlp.resolve_audio_url(&song.video_id).await {
-                    Ok(u) => u,
-                    Err(e) => {
-                        if b.current_play_gen() != gen {
-                            return;
-                        }
-                        error!("Stream resolution failed for {}: {e}", song.video_id);
-                        b.emit(UiEvent::StreamLoading(false));
-                        let msg = match e {
-                            StreamResolveError::YtDlpMissing => {
-                                notava_core::strings(b.current_lang())
-                                    .ytdlp_missing_banner
-                                    .to_string()
-                            }
-                            other => format!(
-                                "{} {other}",
-                                notava_core::strings(b.current_lang()).stream_error_prefix
-                            ),
-                        };
-                        b.emit(UiEvent::StreamError(msg));
+            let title = format!("{} — {}", song.title, song.artist);
+            if let Some(path) = &song.local_path {
+                if b.current_play_gen() != gen {
+                    return;
+                }
+                b.mpv.send(AudioCommand::PlayUrl {
+                    url: path.to_string_lossy().into_owned(),
+                    title,
+                    user_agent: None,
+                    referrer: None,
+                    headers: Vec::new(),
+                });
+                b.emit(UiEvent::StreamLoading(false));
+                return;
+            }
+
+            let resolved = match b
+                .ytdlp
+                .resolve_audio_stream_excluding(&song.video_id, excluded_url.as_deref())
+                .await
+            {
+                Ok(s) => s,
+                Err(e) => {
+                    if b.current_play_gen() != gen {
                         return;
                     }
+                    error!("Stream resolution failed for {}: {e}", song.video_id);
+                    b.emit(UiEvent::StreamLoading(false));
+                    let msg = match e {
+                        StreamResolveError::YtDlpMissing => notava_core::strings(b.current_lang())
+                            .ytdlp_missing_banner
+                            .to_string(),
+                        other => format!(
+                            "{} {other}",
+                            notava_core::strings(b.current_lang()).stream_error_prefix
+                        ),
+                    };
+                    b.emit(UiEvent::StreamError(msg));
+                    return;
                 }
             };
+
             if b.current_play_gen() != gen {
                 return;
             }
-            b.mpv.send(AudioCommand::PlayUrl {
-                url,
-                title: format!("{} — {}", song.title, song.artist),
-            });
+
+            if let Ok(mut active) = b.active_stream_url.lock() {
+                *active = Some((gen, song.video_id.clone(), resolved.url.clone()));
+            }
+
+            if resolved.is_hls {
+                b.mpv.send(AudioCommand::PlayUrl {
+                    url: resolved.url,
+                    title,
+                    user_agent: resolved.user_agent,
+                    referrer: resolved.referrer,
+                    headers: resolved.headers,
+                });
+            } else {
+                let local_url = b.proxy.register(&resolved);
+                b.mpv.send(AudioCommand::PlayUrl {
+                    url: local_url,
+                    title,
+                    user_agent: None,
+                    referrer: None,
+                    headers: Vec::new(),
+                });
+            }
             b.emit(UiEvent::StreamLoading(false));
         });
     }
@@ -361,7 +492,7 @@ impl AppBackend {
         }
         let b = self.clone();
         self.rt.spawn(async move {
-            let _ = b.ytdlp.resolve_audio_url(&song.video_id).await;
+            let _ = b.ytdlp.resolve_audio_stream(&song.video_id).await;
         });
     }
 
@@ -631,11 +762,82 @@ impl AppBackend {
             UiCommand::CheckYtDlp => {
                 let b = self.clone();
                 self.rt.spawn(async move {
-                    let status = YtDlpResolver::check_available()
-                        .await
-                        .map_err(|e| e.to_string());
+                    let status = match YtDlpResolver::check_available().await {
+                        Ok(ver) => match YtDlpResolver::detect_js_runtime().await {
+                            Some(js) => Ok(format!("{ver} · {js}")),
+                            None => Ok(ver),
+                        },
+                        Err(e) => Err(e.to_string()),
+                    };
                     b.emit(UiEvent::YtDlpStatus(status));
                 });
+            }
+            UiCommand::CheckForUpdates { manual } => {
+                if manual {
+                    self.emit(UiEvent::UpdateChecking);
+                }
+                let b = self.clone();
+                self.rt.spawn(async move {
+                    match check_for_update().await {
+                        Ok(Some(info)) => b.emit(UiEvent::UpdateAvailable(info)),
+                        Ok(None) => b.emit(UiEvent::UpdateUpToDate { manual }),
+                        Err(e) => {
+                            warn!("Update check failed: {e}");
+                            if manual {
+                                b.emit(UiEvent::UpdateFailed {
+                                    message: e.to_string(),
+                                    fallback_cmd: None,
+                                    release_url: "https://github.com/halildnm/Notava/releases"
+                                        .to_string(),
+                                });
+                            }
+                        }
+                    }
+                });
+            }
+            UiCommand::InstallUpdate(info) => {
+                let b = self.clone();
+                let st = strings(b.current_lang());
+                b.emit(UiEvent::UpdateProgress(st.update_downloading.to_string()));
+                self.rt.spawn(async move {
+                    let pkg_path = match download_and_verify_update(&info, &b.cache_dir).await {
+                        Ok(p) => p,
+                        Err(e) => {
+                            b.emit(UiEvent::UpdateFailed {
+                                message: e.to_string(),
+                                fallback_cmd: None,
+                                release_url: info.release_url,
+                            });
+                            return;
+                        }
+                    };
+                    let st = strings(b.current_lang());
+                    b.emit(UiEvent::UpdateProgress(st.update_installing.to_string()));
+                    match install_update_package(info.package_kind, &pkg_path).await {
+                        Ok(()) => b.emit(UiEvent::UpdateInstalled(info.version)),
+                        Err(e) => {
+                            let cmd = manual_upgrade_command(info.package_kind, &pkg_path);
+                            b.emit(UiEvent::UpdateFailed {
+                                message: e.to_string(),
+                                fallback_cmd: Some(cmd),
+                                release_url: info.release_url,
+                            });
+                        }
+                    }
+                });
+            }
+            UiCommand::RestartApp => {
+                let bin = if std::path::Path::new("/usr/bin/notava").is_file() {
+                    PathBuf::from("/usr/bin/notava")
+                } else {
+                    std::env::current_exe().unwrap_or_else(|_| PathBuf::from("notava"))
+                };
+                if let Err(e) = std::process::Command::new(&bin).spawn() {
+                    warn!("Failed to spawn updated binary {}: {e}", bin.display());
+                }
+                self.mpv.send(AudioCommand::Shutdown);
+                self.mpris.send(MprisUpdate::Shutdown);
+                self.emit(UiEvent::Quit);
             }
             UiCommand::SetLanguageSetting(setting) => {
                 let _ = self.db.set_setting("language", &setting);

@@ -12,7 +12,7 @@ use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
 use notava_audio::{PlaybackSnapshot, RepeatMode};
-use notava_core::strings;
+use notava_core::{strings, Lang, UpdateInfo};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -117,6 +117,11 @@ pub fn build_main_window(
     header.set_title_widget(Some(&page_title));
     content_col.append(&header);
 
+    let update_banner = adw::Banner::new("");
+    update_banner.set_button_label(Some(s.update_btn));
+    update_banner.set_revealed(false);
+    content_col.append(&update_banner);
+
     let ytdlp_banner = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     ytdlp_banner.add_css_class("notava-banner-warn");
     ytdlp_banner.set_margin_start(20);
@@ -157,6 +162,32 @@ pub fn build_main_window(
         &lang_setting,
         backend.minimize_to_tray(),
     );
+
+    let available_update: Rc<RefCell<Option<UpdateInfo>>> = Rc::new(RefCell::new(None));
+    {
+        let avail_c = available_update.clone();
+        let win_c = window.clone();
+        let tx_c = cmd_tx.clone();
+        let lc = lang_cell.clone();
+        update_banner.connect_button_clicked(move |_| {
+            if let Some(info) = avail_c.borrow().clone() {
+                show_update_dialog(&win_c, &info, &tx_c, lc.get());
+            }
+        });
+    }
+    {
+        let sp_c = settings_page.clone();
+        let win_c = window.clone();
+        let tx_c = cmd_tx.clone();
+        let lc = lang_cell.clone();
+        settings_page.update_button().connect_clicked(move |_| {
+            if let Some(info) = sp_c.pending_update() {
+                show_update_dialog(&win_c, &info, &tx_c, lc.get());
+            } else {
+                let _ = tx_c.send_blocking(UiCommand::CheckForUpdates { manual: true });
+            }
+        });
+    }
 
     stack.add_named(&home_page.root, Some("home"));
     stack.add_named(&search_page.root, Some("search"));
@@ -507,6 +538,8 @@ pub fn build_main_window(
     let bar_seeking_c = bar_seeking.clone();
     let ytdlp_banner_c = ytdlp_banner.clone();
     let ytdlp_lbl_c = ytdlp_banner_lbl.clone();
+    let update_banner_c = update_banner.clone();
+    let avail_update_c = available_update.clone();
 
     glib::spawn_future_local(async move {
         while let Ok(ev) = event_rx.recv().await {
@@ -660,6 +693,55 @@ pub fn build_main_window(
                     ytdlp_banner_c.set_visible(status.is_err());
                     settings_c.set_ytdlp_status(status, cur_lang);
                 }
+                UiEvent::UpdateChecking => {
+                    settings_c.set_update_checking(cur_lang);
+                }
+                UiEvent::UpdateAvailable(info) => {
+                    update_banner_c
+                        .set_title(&format!("{} v{}", st.update_available_prefix, info.version));
+                    update_banner_c.set_button_label(Some(st.update_btn));
+                    update_banner_c.set_revealed(true);
+                    *avail_update_c.borrow_mut() = Some(info.clone());
+                    settings_c.set_update_available(info, cur_lang);
+                }
+                UiEvent::UpdateUpToDate { manual } => {
+                    update_banner_c.set_revealed(false);
+                    *avail_update_c.borrow_mut() = None;
+                    settings_c.set_update_up_to_date(cur_lang);
+                    if manual {
+                        toast_c.add_toast(adw::Toast::new(st.update_up_to_date));
+                    }
+                }
+                UiEvent::UpdateProgress(msg) => {
+                    settings_c.set_update_busy(&msg);
+                    toast_c.add_toast(adw::Toast::new(&msg));
+                }
+                UiEvent::UpdateInstalled(version) => {
+                    update_banner_c.set_revealed(false);
+                    settings_c.set_update_idle(
+                        &format!("v{version} — {}", st.update_ready_title),
+                        cur_lang,
+                    );
+                    show_update_ready_dialog(&win_c, &version, &tx_c, cur_lang);
+                }
+                UiEvent::UpdateFailed {
+                    message,
+                    fallback_cmd,
+                    release_url,
+                } => {
+                    settings_c.set_update_idle(
+                        &format!("{} {message}", st.update_failed_prefix),
+                        cur_lang,
+                    );
+                    show_update_failed_dialog(
+                        &win_c,
+                        &toast_c,
+                        &message,
+                        fallback_cmd.as_deref(),
+                        &release_url,
+                        cur_lang,
+                    );
+                }
                 UiEvent::RelatedLoading(vid) => ov_c.set_related_loading(&vid, cur_lang),
                 UiEvent::RelatedLoaded { video_id, songs } => {
                     ov_c.render_related(&video_id, &songs, &b_c.rt, &b_c.artwork, &tx_c, cur_lang);
@@ -684,6 +766,13 @@ pub fn build_main_window(
                     lbl_dj.set_text(ns.nav_ai_dj_soon);
                     lbl_settings.set_text(ns.nav_settings);
                     ytdlp_lbl_c.set_text(ns.ytdlp_missing_banner);
+                    update_banner_c.set_button_label(Some(ns.update_btn));
+                    if let Some(ref info) = *avail_update_c.borrow() {
+                        update_banner_c.set_title(&format!(
+                            "{} v{}",
+                            ns.update_available_prefix, info.version
+                        ));
+                    }
                     search_c.update_lang(new_lang);
                     detail_c.update_lang(new_lang);
                     settings_c.update_lang(new_lang);
@@ -726,11 +815,145 @@ pub fn build_main_window(
         }
     });
 
-    // Kick off initial YouTube Music home load + yt-dlp diagnostic check
+    // Kick off initial YouTube Music home load + yt-dlp diagnostic check + update check
     let _ = cmd_tx.send_blocking(UiCommand::LoadHome { params: None });
     let _ = cmd_tx.send_blocking(UiCommand::CheckYtDlp);
+    let _ = cmd_tx.send_blocking(UiCommand::CheckForUpdates { manual: false });
 
     window
+}
+
+fn show_update_dialog(
+    win: &adw::ApplicationWindow,
+    info: &UpdateInfo,
+    cmd_tx: &async_channel::Sender<UiCommand>,
+    lang: Lang,
+) {
+    let s = strings(lang);
+    let notes_preview = if info.notes.trim().is_empty() {
+        String::new()
+    } else {
+        let trimmed = info.notes.trim();
+        let body: String = trimmed.chars().take(1200).collect();
+        if trimmed.chars().count() > 1200 {
+            format!("\n\n{body}…")
+        } else {
+            format!("\n\n{body}")
+        }
+    };
+    let heading = format!("{} — v{}", s.update_dialog_title, info.version);
+    let body = format!(
+        "{} v{}{}",
+        s.update_available_prefix, info.version, notes_preview
+    );
+    let dialog = adw::AlertDialog::builder()
+        .heading(&heading)
+        .body(&body)
+        .build();
+    dialog.add_response("later", s.update_later);
+    dialog.add_response("open", s.update_open_release);
+    if info.asset_url.is_some() {
+        dialog.add_response("update", s.update_btn);
+        dialog.set_response_appearance("update", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("update"));
+    } else {
+        dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("open"));
+    }
+    dialog.set_close_response("later");
+
+    let info_c = info.clone();
+    let tx_c = cmd_tx.clone();
+    let win_c = win.clone();
+    dialog.connect_response(None, move |_, resp| match resp {
+        "update" => {
+            let _ = tx_c.send_blocking(UiCommand::InstallUpdate(info_c.clone()));
+        }
+        "open" => {
+            gtk4::UriLauncher::new(&info_c.release_url).launch(
+                Some(&win_c),
+                gtk4::gio::Cancellable::NONE,
+                |_| {},
+            );
+        }
+        _ => {}
+    });
+    dialog.present(Some(win));
+}
+
+fn show_update_ready_dialog(
+    win: &adw::ApplicationWindow,
+    version: &str,
+    cmd_tx: &async_channel::Sender<UiCommand>,
+    lang: Lang,
+) {
+    let s = strings(lang);
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("{} (v{version})", s.update_ready_title))
+        .body(s.update_ready_body)
+        .build();
+    dialog.add_response("later", s.update_later);
+    dialog.add_response("restart", s.update_restart_now);
+    dialog.set_response_appearance("restart", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("restart"));
+    dialog.set_close_response("later");
+
+    let tx_c = cmd_tx.clone();
+    dialog.connect_response(None, move |_, resp| {
+        if resp == "restart" {
+            let _ = tx_c.send_blocking(UiCommand::RestartApp);
+        }
+    });
+    dialog.present(Some(win));
+}
+
+fn show_update_failed_dialog(
+    win: &adw::ApplicationWindow,
+    toast_overlay: &adw::ToastOverlay,
+    message: &str,
+    fallback_cmd: Option<&str>,
+    release_url: &str,
+    lang: Lang,
+) {
+    let s = strings(lang);
+    let body = match fallback_cmd {
+        Some(cmd) => format!("{message}\n\n{}\n{cmd}", s.update_manual_hint),
+        None => message.to_string(),
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading(s.update_failed_prefix)
+        .body(&body)
+        .build();
+    dialog.add_response("ok", "OK");
+    dialog.add_response("open", s.update_open_release);
+    if fallback_cmd.is_some() {
+        dialog.add_response("copy", s.update_copy_cmd);
+        dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
+    }
+    dialog.set_close_response("ok");
+
+    let win_c = win.clone();
+    let toast_c = toast_overlay.clone();
+    let cmd_owned = fallback_cmd.map(str::to_string);
+    let url_owned = release_url.to_string();
+    let copied_msg = s.update_copied_toast.to_string();
+    dialog.connect_response(None, move |_, resp| match resp {
+        "copy" => {
+            if let Some(ref cmd) = cmd_owned {
+                win_c.clipboard().set_text(cmd);
+                toast_c.add_toast(adw::Toast::new(&copied_msg));
+            }
+        }
+        "open" => {
+            gtk4::UriLauncher::new(&url_owned).launch(
+                Some(&win_c),
+                gtk4::gio::Cancellable::NONE,
+                |_| {},
+            );
+        }
+        _ => {}
+    });
+    dialog.present(Some(win));
 }
 
 fn make_nav_row(
