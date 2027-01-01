@@ -1,13 +1,13 @@
 %global _lto_cflags %{nil}
 
 Name:           notava-linux
-Version:        1.0.0~alpha.1
+Version:        1.0.0~alpha.1.1
 Release:        1%{?dist}
 Summary:        Native GTK4/Libadwaita YouTube Music player with libmpv and synced lyrics
 
 License:        GPL-3.0-only
 URL:            https://github.com/halildnm/Notava
-Source0:        https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.1.tar.gz
+Source0:        https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.1.1.tar.gz
 
 BuildRequires:  cargo
 BuildRequires:  rust >= 1.92
@@ -33,7 +33,7 @@ YouTube Music's pure "You might also like" discovery drawer, a compact Mini
 Player window, MPRIS2 media controls, system tray support, and TR/EN locales.
 
 %prep
-%autosetup -n Notava-linux-v1.0.0-alpha.1
+%autosetup -n Notava-linux-v1.0.0-alpha.1.1
 
 %build
 cd linux

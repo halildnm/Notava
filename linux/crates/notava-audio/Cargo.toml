@@ -9,6 +9,7 @@ repository.workspace = true
 notava-core.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
+libc.workspace = true
 tokio.workspace = true
 serde.workspace = true
 tracing.workspace = true

@@ -48,6 +48,10 @@ fn main() {
         let (cmd_tx, cmd_rx) = async_channel::unbounded::<UiCommand>();
         let (event_tx, event_rx) = async_channel::unbounded::<UiEvent>();
 
+        // GTK4 calls setlocale(LC_ALL, ""), which can set LC_NUMERIC to a comma-decimal
+        // locale (e.g. tr_TR.UTF-8) and cause libmpv's mpv_create() to return NULL.
+        notava_audio::ensure_c_numeric_locale();
+
         let backend: Arc<AppBackend> =
             match AppBackend::start(rt_handle.clone(), cmd_tx.clone(), event_tx) {
                 Ok(b) => b,

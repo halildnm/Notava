@@ -15,7 +15,7 @@ Native Linux music player for [Notava](https://github.com/halildnm/Notava), buil
 `mpv-libs` is packaged in RPM Fusion Free on Fedora:
 ```bash
 sudo dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-sudo dnf install ./notava-linux-1.0.0~alpha.1-1.fc*.x86_64.rpm
+sudo dnf install ./notava-linux-1.0.0~alpha.1.1-1.fc*.x86_64.rpm
 ```
 
 ### Arch Linux (PKGBUILD)

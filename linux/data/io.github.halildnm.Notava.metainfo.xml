@@ -33,6 +33,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.0-alpha.1.1" date="2027-01-01" type="development">
+      <description>
+        <p>Hotfix: forces LC_NUMERIC=C before initializing libmpv so Notava starts cleanly on Turkish and other comma-decimal Linux locales.</p>
+      </description>
+    </release>
     <release version="1.0.0-alpha.1" date="2027-01-01" type="development">
       <description>
         <p>Initial native Linux alpha release with InnerTube browsing, yt-dlp + libmpv gapless playback, synced lyrics, You might also like drawer, Compact Mini Window, MPRIS2, system tray, and TR/EN localization.</p>

@@ -1329,16 +1329,17 @@ dependencies = [
 
 [[package]]
 name = "notava-ai"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.1.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "notava-audio"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.1.1"
 dependencies = [
  "anyhow",
+ "libc",
  "notava-core",
  "serde",
  "thiserror 2.0.31",
@@ -1348,7 +1349,7 @@ dependencies = [
 
 [[package]]
 name = "notava-core"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.1.1"
 dependencies = [
  "anyhow",
  "dirs",
@@ -1368,7 +1369,7 @@ dependencies = [
 
 [[package]]
 name = "notava-linux"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.1.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1393,7 +1394,7 @@ dependencies = [
 
 [[package]]
 name = "notava-lyrics"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.1.1"
 dependencies = [
  "anyhow",
  "lru",

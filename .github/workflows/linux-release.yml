@@ -135,6 +135,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: notava-linux-aur
+          include-hidden-files: true
           path: |
             linux/packaging/aur/PKGBUILD
             linux/packaging/aur/.SRCINFO
@@ -163,8 +164,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          shopt -s dotglob nullglob
           TAG="${GITHUB_REF_NAME}"
-          (cd release-linux && sha256sum * > SHA256SUMS.txt)
+          ls -la release-linux
+          (cd release-linux && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
           cat release-linux/SHA256SUMS.txt
 
           PRERELEASE_FLAG=""

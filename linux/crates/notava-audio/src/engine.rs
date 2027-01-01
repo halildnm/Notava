@@ -143,6 +143,15 @@ unsafe fn run_cmd(handle: *mut mpv_sys::mpv_handle, args: &[&str]) -> Result<()>
     }
 }
 
+/// libmpv strictly requires `LC_NUMERIC="C"` (GTK4's `setlocale(LC_ALL, "")` sets
+/// locale-specific decimal separators like `tr_TR.UTF-8`, making `mpv_create()` return NULL).
+/// Setting only `LC_NUMERIC` preserves `LC_MESSAGES`/`LANG` for Turkish UI & system dialogs.
+pub fn ensure_c_numeric_locale() {
+    unsafe {
+        libc::setlocale(libc::LC_NUMERIC, c"C".as_ptr());
+    }
+}
+
 fn run_mpv_thread(
     cmd_rx: Receiver<AudioCommand>,
     state_tx: watch::Sender<PlaybackSnapshot>,
@@ -150,6 +159,7 @@ fn run_mpv_thread(
     ready_tx: Sender<Result<()>>,
     mut state: PlaybackSnapshot,
 ) {
+    ensure_c_numeric_locale();
     let handle = unsafe { mpv_sys::mpv_create() };
     if handle.is_null() {
         let _ = ready_tx.send(Err(anyhow!("mpv_create returned null")));
@@ -421,6 +431,23 @@ mod tests {
         engine.send(AudioCommand::SetVolume(55.0));
         std::thread::sleep(std::time::Duration::from_millis(80));
         assert!((engine.snapshot().volume - 55.0).abs() < 1.0);
+        engine.send(AudioCommand::Shutdown);
+        std::thread::sleep(std::time::Duration::from_millis(80));
+    }
+
+    #[test]
+    fn locale_is_reset_to_c_for_libmpv() {
+        unsafe {
+            libc::setlocale(libc::LC_ALL, c"".as_ptr());
+        }
+        ensure_c_numeric_locale();
+        let active = unsafe {
+            let ptr = libc::setlocale(libc::LC_NUMERIC, std::ptr::null());
+            assert!(!ptr.is_null());
+            CStr::from_ptr(ptr).to_string_lossy().into_owned()
+        };
+        assert_eq!(active, "C");
+        let engine = MpvEngine::start(65.0).expect("libmpv should start after LC_NUMERIC=C");
         engine.send(AudioCommand::Shutdown);
         std::thread::sleep(std::time::Duration::from_millis(80));
     }

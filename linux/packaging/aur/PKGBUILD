@@ -1,7 +1,7 @@
 # Maintainer: halildnm <https://github.com/halildnm/Notava>
 pkgname=notava-linux
-_tag=linux-v1.0.0-alpha.1
-pkgver=1.0.0alpha1
+_tag=linux-v1.0.0-alpha.1.1
+pkgver=1.0.0alpha1.1
 pkgrel=1
 pkgdesc="Native GTK4/Libadwaita YouTube Music player with libmpv and synced lyrics"
 arch=('x86_64' 'aarch64')
