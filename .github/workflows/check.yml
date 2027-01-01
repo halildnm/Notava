@@ -3,7 +3,13 @@ name: Check
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'linux/**'
+      - '.github/workflows/linux*.yml'
   pull_request:
+    paths-ignore:
+      - 'linux/**'
+      - '.github/workflows/linux*.yml'
 
 concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}

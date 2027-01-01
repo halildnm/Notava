@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.halildnm.Notava</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <name>Notava</name>
+  <summary>Open-source music player for Linux with synced lyrics and YouTube Music discovery</summary>
+  <summary xml:lang="tr">Senkronize sözler ve YouTube Music keşfine sahip açık kaynak Linux müzik çalar</summary>
+  <description>
+    <p>
+      Notava is a native GTK4 and Libadwaita music player built in Rust with the libmpv audio engine.
+      Browse YouTube Music, stream gaplessly via PipeWire/PulseAudio, read synchronized lyrics, and explore
+      YouTube Music's pure "You might also like" recommendations in a fast, modern Linux interface.
+    </p>
+    <p xml:lang="tr">
+      Notava, Rust ile yazılmış, libmpv ses motoru kullanan yerel GTK4 ve Libadwaita müzik çalardır.
+      YouTube Music'te gezinin, PipeWire/PulseAudio üzerinden kesintisiz dinleyin, senkronize sözleri takip edin
+      ve "Bunları da beğenebilirsin" önerileriyle müzik keşfedin.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.halildnm.Notava.desktop</launchable>
+  <url type="homepage">https://github.com/halildnm/Notava</url>
+  <url type="bugtracker">https://github.com/halildnm/Notava/issues</url>
+  <url type="vcs-browser">https://github.com/halildnm/Notava</url>
+  <developer id="io.github.halildnm">
+    <name>halildnm</name>
+  </developer>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Music</category>
+    <category>Player</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0-alpha.1" date="2027-01-01" type="development">
+      <description>
+        <p>Initial native Linux alpha release with InnerTube browsing, yt-dlp + libmpv gapless playback, synced lyrics, You might also like drawer, Compact Mini Window, MPRIS2, system tray, and TR/EN localization.</p>
+      </description>
+    </release>
+  </releases>
+</component>

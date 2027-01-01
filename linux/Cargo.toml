@@ -1,0 +1,45 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/notava-core",
+    "crates/notava-audio",
+    "crates/notava-lyrics",
+    "crates/notava-ai",
+    "crates/notava-linux",
+]
+
+[workspace.package]
+version = "1.0.0-alpha.1"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/halildnm/Notava"
+
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "sync", "time", "process", "fs"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "brotli"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+rusqlite = "0.32"
+sha1 = "0.10"
+sha2 = "0.10"
+regex = "1.11"
+url = "2.5"
+roxmltree = "0.21"
+lru = "0.12"
+dirs = "5.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+gtk4 = { version = "0.11", features = ["v4_14"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }
+mpris-server = "0.11"
+ksni = { version = "0.4", features = ["tokio"] }
+async-channel = "2.5"
+tempfile = "3.14"
+
+notava-core = { path = "crates/notava-core" }
+notava-audio = { path = "crates/notava-audio" }
+notava-lyrics = { path = "crates/notava-lyrics" }
+notava-ai = { path = "crates/notava-ai" }

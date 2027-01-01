@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Notava
+GenericName=Music Player
+GenericName[tr]=Müzik Çalar
+Comment=Open-source AI music player for Linux powered by YouTube Music and libmpv
+Comment[tr]=YouTube Music ve libmpv destekli açık kaynak Linux müzik çalar
+Exec=notava %U
+Icon=io.github.halildnm.Notava
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Music;Player;GTK;
+Keywords=music;audio;player;youtube;lyrics;mpv;notava;müzik;şarkı;
+StartupNotify=true
+StartupWMClass=io.github.halildnm.Notava

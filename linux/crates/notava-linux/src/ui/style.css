@@ -1,0 +1,290 @@
+/* Notava Linux — Signature Dark-First Libadwaita Styling */
+
+window,
+.notava-shell {
+  background-color: #10131d;
+  color: #f2f3f5;
+}
+
+.notava-sidebar {
+  background-color: #141824;
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.notava-brand-title {
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  color: #f2f3f5;
+}
+
+.notava-nav-row {
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 2px 8px;
+}
+
+.notava-nav-row:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.notava-nav-row:selected {
+  background-color: rgba(151, 198, 253, 0.16);
+  color: #97c6fd;
+}
+
+.notava-phase-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background-color: rgba(151, 198, 253, 0.14);
+  color: #97c6fd;
+}
+
+.notava-chip {
+  border-radius: 999px;
+  padding: 6px 14px;
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #e6eaf2;
+  font-weight: 600;
+  font-size: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.notava-chip:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.notava-chip-active {
+  background-color: #97c6fd;
+  color: #10131d;
+  border-color: #97c6fd;
+}
+
+.notava-shelf-title {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #f5f7fb;
+}
+
+.notava-card {
+  border-radius: 12px;
+  padding: 10px;
+  background-color: rgba(255, 255, 255, 0.025);
+  transition: background-color 150ms ease;
+}
+
+.notava-card:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+.notava-card-title {
+  font-weight: 650;
+  font-size: 13.5px;
+  color: #f2f3f5;
+}
+
+.notava-card-sub {
+  font-size: 12px;
+  color: rgba(242, 243, 245, 0.62);
+}
+
+.notava-art-rounded {
+  border-radius: 10px;
+  background-color: #1d2233;
+}
+
+.notava-art-large {
+  border-radius: 18px;
+  background-color: #1d2233;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+}
+
+.notava-art-mini {
+  border-radius: 8px;
+  background-color: #1d2233;
+}
+
+.notava-track-row {
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+.notava-track-row:hover {
+  background-color: rgba(255, 255, 255, 0.07);
+}
+
+.notava-track-row-active {
+  background-color: rgba(151, 198, 253, 0.14);
+}
+
+.notava-track-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: #f2f3f5;
+}
+
+.notava-track-sub {
+  font-size: 12.5px;
+  color: rgba(242, 243, 245, 0.64);
+}
+
+.notava-bottom-bar {
+  background-color: rgba(20, 24, 36, 0.96);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px 16px;
+}
+
+.notava-play-btn {
+  background-color: #97c6fd;
+  color: #10131d;
+  border-radius: 999px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.notava-play-btn:hover {
+  background-color: #b4d7ff;
+}
+
+.notava-play-btn-lg {
+  background-color: #f2f3f5;
+  color: #10131d;
+  border-radius: 999px;
+  min-width: 58px;
+  min-height: 58px;
+}
+
+.notava-play-btn-lg:hover {
+  background-color: #ffffff;
+}
+
+.notava-icon-active {
+  color: #97c6fd;
+  background-color: rgba(151, 198, 253, 0.16);
+}
+
+.notava-player-overlay {
+  background-color: #0e111a;
+}
+
+.notava-player-scrim {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(10, 12, 20, 0.48),
+    rgba(10, 12, 20, 0.72) 55%,
+    rgba(10, 12, 20, 0.88)
+  );
+}
+
+.notava-player-title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.notava-player-artist {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.notava-link-btn {
+  padding: 0;
+  min-height: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.notava-link-btn:hover label {
+  text-decoration: underline;
+}
+
+.notava-pane-switcher {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 4px;
+}
+
+.notava-pane-tab {
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-weight: 650;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.notava-pane-tab-active {
+  background-color: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.notava-lyric-line {
+  font-size: 20px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.42);
+  padding: 8px 14px;
+  border-radius: 10px;
+  transition: color 180ms ease;
+}
+
+.notava-lyric-line:hover {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.notava-lyric-active {
+  font-size: 23px;
+  font-weight: 800;
+  color: #ffffff;
+  background-color: rgba(151, 198, 253, 0.12);
+}
+
+.notava-related-heading {
+  font-size: 20px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.notava-related-row {
+  border-radius: 10px;
+  padding: 4px 8px;
+  min-height: 52px;
+}
+
+.notava-related-row:hover {
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+.notava-mini-window {
+  background-color: #141824;
+  color: #f2f3f5;
+}
+
+.notava-banner-warn {
+  background-color: rgba(245, 180, 65, 0.16);
+  border: 1px solid rgba(245, 180, 65, 0.35);
+  border-radius: 10px;
+  padding: 8px 14px;
+  color: #ffd584;
+}
+
+.notava-dim-label {
+  color: rgba(242, 243, 245, 0.62);
+  font-size: 12px;
+}
+
+.notava-time-label {
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: rgba(242, 243, 245, 0.68);
+}
+
+.notava-hero-title {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
