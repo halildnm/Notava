@@ -75,7 +75,10 @@ jobs:
         run: |
           set -euo pipefail
           SPEC="linux/packaging/rpm/notava-linux.spec"
-          TAG="${GITHUB_REF_NAME:-linux-v1.0.0-alpha.1}"
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != linux-v* ]]; then
+            TAG=$(grep '^_tag=' linux/packaging/aur/PKGBUILD | cut -d= -f2)
+          fi
           TOPDIR="/tmp/rpmbuild"
           rm -rf "$TOPDIR"
           mkdir -p "$TOPDIR"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
@@ -85,8 +88,11 @@ jobs:
           cp "$SPEC" "$TOPDIR/SPECS/notava-linux.spec"
           sed -i "s|^Source0:.*|Source0: ${TAG}.tar.gz|" "$TOPDIR/SPECS/notava-linux.spec"
           rpmbuild --define "_topdir $TOPDIR" -bb "$TOPDIR/SPECS/notava-linux.spec"
-          RPM_FILE=$(find "$TOPDIR/RPMS" -name '*.rpm' | head -n 1)
-          echo "Built RPM: $RPM_FILE"
+          echo "All built RPMs:"
+          find "$TOPDIR/RPMS" -name '*.rpm' -ls
+          RPM_FILE=$(find "$TOPDIR/RPMS" -name '*.rpm' ! -name '*-debuginfo-*' ! -name '*-debugsource-*' | head -n 1)
+          test -n "$RPM_FILE"
+          echo "Selected RPM: $RPM_FILE"
           rpm -qp --requires "$RPM_FILE"
           rpm -qpl "$RPM_FILE"
           mkdir -p dist-rpm
@@ -116,7 +122,10 @@ jobs:
       - name: Build & verify Arch package via makepkg
         run: |
           set -euo pipefail
-          TAG="${GITHUB_REF_NAME:-linux-v1.0.0-alpha.1}"
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "$TAG" != linux-v* ]]; then
+            TAG=$(grep '^_tag=' linux/packaging/aur/PKGBUILD | cut -d= -f2)
+          fi
           mkdir -p /home/builder/pkg
           cp linux/packaging/aur/PKGBUILD /home/builder/pkg/PKGBUILD
           tar --exclude='.git' --exclude='linux/target' \
@@ -166,6 +175,9 @@ jobs:
           set -euo pipefail
           shopt -s dotglob nullglob
           TAG="${GITHUB_REF_NAME}"
+          if [[ -f release-linux/.SRCINFO ]]; then
+            mv release-linux/.SRCINFO release-linux/SRCINFO
+          fi
           ls -la release-linux
           (cd release-linux && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt)
           cat release-linux/SHA256SUMS.txt
@@ -183,7 +195,7 @@ jobs:
             echo ""
             echo "### Downloads / İndirme"
             echo "- **Fedora / openSUSE:** \`${RPM_NAME}\` *(Requires RPM Fusion Free for \`mpv-libs\` on Fedora)*"
-            echo "- **Arch Linux (AUR):** \`PKGBUILD\` & \`.SRCINFO\`"
+            echo "- **Arch Linux (AUR):** \`PKGBUILD\` & \`SRCINFO\` *(rename \`SRCINFO\` → \`.SRCINFO\` for AUR)*"
             echo "- **Checksums:** \`SHA256SUMS.txt\`"
             echo ""
             echo "### Install (Fedora)"
