@@ -8,7 +8,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-const RELEASES_API_URL: &str = "https://api.github.com/repos/halildnm/Notava/releases?per_page=20";
+const RELEASES_API_URL: &str = "https://api.github.com/repos/halildnm/Notava/releases?per_page=50";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxPackageKind {
@@ -38,32 +38,58 @@ fn command_exists(bin: &str) -> bool {
     std::env::split_paths(&paths).any(|dir| dir.join(bin).is_file())
 }
 
+fn parse_os_release_tokens(os_release: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    for line in os_release.lines() {
+        let trimmed = line.trim();
+        let val = if let Some(v) = trimmed.strip_prefix("ID=") {
+            v
+        } else if let Some(v) = trimmed.strip_prefix("ID_LIKE=") {
+            v
+        } else {
+            continue;
+        };
+        let unquoted = val
+            .trim_matches('"')
+            .trim_matches('\'')
+            .to_ascii_lowercase();
+        for tok in unquoted.split_whitespace() {
+            tokens.push(tok.to_string());
+        }
+    }
+    tokens
+}
+
 /// Detects the native Linux package format for in-place upgrades.
 pub fn detect_package_kind() -> LinuxPackageKind {
-    let os_release = std::fs::read_to_string("/etc/os-release")
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if (os_release.contains("arch")
-        || os_release.contains("manjaro")
-        || os_release.contains("endeavour")
-        || os_release.contains("cachyos"))
-        && command_exists("pacman")
-    {
+    let os_release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let tokens = parse_os_release_tokens(&os_release);
+    let has = |names: &[&str]| tokens.iter().any(|t| names.contains(&t.as_str()));
+
+    if has(&["arch", "manjaro", "endeavouros", "cachyos", "garuda"]) && command_exists("pacman") {
         return LinuxPackageKind::ArchPkg;
     }
-    if (os_release.contains("fedora")
-        || os_release.contains("rhel")
-        || os_release.contains("centos")
-        || os_release.contains("suse")
-        || os_release.contains("opensuse"))
-        && (command_exists("dnf") || command_exists("zypper") || command_exists("rpm"))
+    if has(&[
+        "fedora",
+        "rhel",
+        "centos",
+        "suse",
+        "opensuse",
+        "nobara",
+        "rocky",
+        "almalinux",
+    ]) && (command_exists("dnf") || command_exists("zypper") || command_exists("rpm"))
     {
         return LinuxPackageKind::Rpm;
     }
-    if (os_release.contains("debian")
-        || os_release.contains("ubuntu")
-        || os_release.contains("mint"))
-        && (command_exists("apt-get") || command_exists("dpkg"))
+    if has(&[
+        "debian",
+        "ubuntu",
+        "linuxmint",
+        "pop",
+        "elementary",
+        "zorin",
+    ]) && (command_exists("apt-get") || command_exists("dpkg"))
     {
         return LinuxPackageKind::Deb;
     }
@@ -371,7 +397,8 @@ pub async fn check_for_update() -> Result<Option<UpdateInfo>> {
     }))
 }
 
-/// Streams the package asset to `<cache_dir>/updates/<asset_name>` and verifies size & SHA-256.
+/// Streams the package asset to a world-readable staging directory under `/tmp`
+/// (so Debian/Ubuntu's `_apt` sandbox user can read `.deb` files) and verifies size & SHA-256.
 pub async fn download_and_verify_update(info: &UpdateInfo, cache_dir: &Path) -> Result<PathBuf> {
     let url = info
         .asset_url
@@ -384,14 +411,35 @@ pub async fn download_and_verify_update(info: &UpdateInfo, cache_dir: &Path) -> 
     if name.contains('/') || name.contains('\\') || name.contains("..") {
         return Err(anyhow!("Refusing unsafe update asset filename: {name}"));
     }
+    if info
+        .asset_sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .is_none()
+    {
+        return Err(anyhow!(
+            "Refusing update without verified SHA-256 checksum from release metadata"
+        ));
+    }
 
-    let dir = cache_dir.join("updates");
-    tokio::fs::create_dir_all(&dir).await?;
-    let target = dir.join(name);
-    let partial = dir.join(format!("{name}.part"));
+    let base_tmp = if info.package_kind == LinuxPackageKind::Deb {
+        std::env::temp_dir().join(format!("notava-update-{}", std::process::id()))
+    } else {
+        cache_dir.join("updates")
+    };
+    tokio::fs::create_dir_all(&base_tmp).await?;
+    #[cfg(unix)]
+    if info.package_kind == LinuxPackageKind::Deb {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&base_tmp, std::fs::Permissions::from_mode(0o755));
+    }
+    let target = base_tmp.join(name);
+    let partial = base_tmp.join(format!("{name}.part"));
 
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(120))
         .user_agent(format!("Notava-Linux/{CURRENT_VERSION}"))
         .build()
         .unwrap_or_else(|_| reqwest::Client::new());
@@ -432,6 +480,11 @@ pub async fn download_and_verify_update(info: &UpdateInfo, cache_dir: &Path) -> 
     }
 
     tokio::fs::rename(&partial, &target).await?;
+    #[cfg(unix)]
+    if info.package_kind == LinuxPackageKind::Deb {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644));
+    }
     Ok(target)
 }
 
@@ -441,6 +494,9 @@ fn verify_bytes_meta(
     expected_size: Option<u64>,
     expected_sha256: Option<&str>,
 ) -> Result<()> {
+    let Some(exp_sha) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Err(anyhow!("Missing expected SHA-256 checksum"));
+    };
     if let Some(exp_size) = expected_size {
         if actual_size != exp_size {
             return Err(anyhow!(
@@ -448,11 +504,27 @@ fn verify_bytes_meta(
             ));
         }
     }
-    if let Some(exp_sha) = expected_sha256 {
-        if !actual_sha256.eq_ignore_ascii_case(exp_sha) {
-            return Err(anyhow!("Update SHA-256 verification failed"));
-        }
+    if !actual_sha256.eq_ignore_ascii_case(exp_sha) {
+        return Err(anyhow!("Update SHA-256 verification failed"));
     }
+    Ok(())
+}
+
+/// Spawns a detached helper that waits for `old_pid` to exit before launching the updated binary.
+/// Prevents `adw::Application` single-instance D-Bus activation from bouncing onto the dying instance.
+pub fn spawn_restart_helper(old_pid: u32, bin_path: &Path) -> Result<()> {
+    let bin = bin_path.to_string_lossy().into_owned();
+    std::process::Command::new("sh")
+        .arg("-c")
+        .arg("i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; exec \"$2\"")
+        .arg("notava-restart")
+        .arg(old_pid.to_string())
+        .arg(bin)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .context("failed to spawn restart helper")?;
     Ok(())
 }
 

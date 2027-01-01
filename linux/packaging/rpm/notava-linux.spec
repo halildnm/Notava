@@ -1,13 +1,13 @@
 %global _lto_cflags %{nil}
 
 Name:           notava-linux
-Version:        1.0.0~alpha.1.2
+Version:        1.0.0~alpha.2
 Release:        1%{?dist}
 Summary:        Native GTK4/Libadwaita YouTube Music player with libmpv and synced lyrics
 
 License:        GPL-3.0-only
 URL:            https://github.com/halildnm/Notava
-Source0:        https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.1.2.tar.gz
+Source0:        https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.2.tar.gz
 
 BuildRequires:  cargo
 BuildRequires:  rust >= 1.92
@@ -24,18 +24,20 @@ Requires:       mpv-libs
 Requires:       sqlite-libs
 Requires:       yt-dlp
 Requires:       hicolor-icon-theme
+Requires:       adwaita-icon-theme
+Recommends:     polkit
 Suggests:       nodejs
 
 %description
 Notava is a fast, native open-source music player for Linux built with Rust,
-GTK4, Libadwaita, and libmpv. It features direct YouTube Music browsing via
-InnerTube, gapless playback via PipeWire/PulseAudio, synchronized lyrics,
-YouTube Music's pure "You might also like" discovery drawer, a compact Mini
-Player window, MPRIS2 media controls, system tray support, in-app updates, and
-TR/EN locales.
+GTK4, Libadwaita, and libmpv. Features Apple Music–inspired dark/light themes
+with animated mesh gradients, YouTube Music account sign-in & phone sync,
+Listen Together rooms, Library, Explore, Local Music, Offline Downloads,
+7-band & Dynamic 2D Equalizer, Replay stats, AI DJ & Genius lyric annotations,
+synchronized karaoke lyrics, MPRIS2, system tray, in-app updates, and TR/EN.
 
 %prep
-%autosetup -n Notava-linux-v1.0.0-alpha.1.2
+%autosetup -n Notava-linux-v1.0.0-alpha.2
 
 %build
 cd linux
@@ -59,10 +61,13 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.halildnm.No
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.halildnm.Notava-symbolic.svg
 
 %changelog
+* Fri Jan 01 2027 halildnm <https://github.com/halildnm/Notava> - 1.0.0~alpha.2-1
+- Full Phase 2 & Phase 3 mobile parity: YouTube sign-in, Library, Explore, Local Music, Offline Downloads, Dynamic/7-Band Equalizer, Replay, AI DJ & Genius lyric annotations, Listen Together phone sync, Discord RPC & ListenBrainz
+- Apple Music–inspired dark/light theme, animated 4-blob artwork mesh gradient, embedded SVG icon pack, floating frosted player dock, and karaoke lyrics
+- Resolves all Critical/High/Medium/Low blind QA audit issues (deterministic shuffle, safe RestartApp, mandatory SHA-256 updater, unescaped & markup, MPRIS2 Properties.Set, HANDLES_OPEN, Mini Player dragging)
+
 * Fri Jan 01 2027 halildnm <https://github.com/halildnm/Notava> - 1.0.0~alpha.1.2-1
-- Fix stream "loading failed" errors with multi-client yt-dlp --dump-single-json, live probing, HTTP header/IPv4 loopback relay, native InnerTube fallback, and single auto-retry
-- Add libmpv diagnostic log capture and error_nonce deduplication
-- Add built-in in-app Linux update checker and pkexec in-place package upgrader
+- Fix stream "loading failed" errors and add built-in in-app Linux update checker
 
 * Fri Jan 01 2027 halildnm <https://github.com/halildnm/Notava> - 1.0.0~alpha.1.1-1
 - Hotfix: force LC_NUMERIC=C before initializing libmpv on comma-decimal locales

@@ -18,6 +18,7 @@ struct SessionState {
     visitor_data: Option<String>,
     client_version: Option<String>,
     cookie: Option<String>,
+    page_id: Option<String>,
 }
 
 /// Async InnerTube HTTP client matching Android Notava's `Innertube.kt`.
@@ -61,6 +62,23 @@ impl InnertubeClient {
         if let Ok(mut g) = self.state.write() {
             g.cookie = cookie.filter(|c| !c.trim().is_empty());
         }
+    }
+
+    pub fn page_id_snapshot(&self) -> Option<String> {
+        self.state.read().ok()?.page_id.clone()
+    }
+
+    pub fn set_page_id(&self, page_id: Option<String>) {
+        if let Ok(mut g) = self.state.write() {
+            g.page_id = page_id.filter(|p| !p.trim().is_empty());
+        }
+    }
+
+    pub fn is_signed_in(&self) -> bool {
+        self.cookie_snapshot()
+            .as_deref()
+            .map(|c| compute_sapisidhash(c, MUSIC_ORIGIN, 1).is_some())
+            .unwrap_or(false)
     }
 
     pub async fn ensure_visitor_data(&self) -> Option<String> {
@@ -136,18 +154,20 @@ impl InnertubeClient {
             let _ = self.ensure_visitor_data().await;
         }
         let lang = self.lang();
-        let client_version = self
+        let (client_version, visitor_data, cookie, page_id) = self
             .state
             .read()
-            .ok()
-            .and_then(|s| s.client_version.clone())
-            .unwrap_or_else(|| WEB_REMIX_VERSION.to_string());
-        let visitor_data = self.state.read().ok().and_then(|s| s.visitor_data.clone());
-        let cookie = if anonymous {
-            None
-        } else {
-            self.state.read().ok().and_then(|s| s.cookie.clone())
-        };
+            .map(|s| {
+                (
+                    s.client_version
+                        .clone()
+                        .unwrap_or_else(|| WEB_REMIX_VERSION.to_string()),
+                    s.visitor_data.clone(),
+                    if anonymous { None } else { s.cookie.clone() },
+                    if anonymous { None } else { s.page_id.clone() },
+                )
+            })
+            .unwrap_or_else(|_| (WEB_REMIX_VERSION.to_string(), None, None, None));
 
         body["context"] = self.base_context(include_gl);
 
@@ -182,6 +202,9 @@ impl InnertubeClient {
                 req = req
                     .header("Cookie", cookie_val)
                     .header("X-Goog-AuthUser", "0");
+                if let Some(pid) = &page_id {
+                    req = req.header("X-Goog-PageId", pid);
+                }
                 let ts = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map(|d| d.as_secs())
@@ -196,9 +219,9 @@ impl InnertubeClient {
                     let status = resp.status();
                     if !status.is_success() {
                         let text = resp.text().await.unwrap_or_default();
+                        let snippet: String = text.chars().take(200).collect();
                         return Err(anyhow!(
-                            "InnerTube {endpoint} returned HTTP {status}: {}",
-                            &text[..text.len().min(200)]
+                            "InnerTube {endpoint} returned HTTP {status}: {snippet}"
                         ));
                     }
                     let parsed: Value = resp
@@ -242,6 +265,110 @@ impl InnertubeClient {
             json!({ "continuation": token }),
             false,
             true,
+        )
+        .await
+    }
+
+    pub async fn account_menu(&self) -> Result<Value> {
+        self.post_music("account/account_menu", &[], json!({}), false, false)
+            .await
+    }
+
+    pub async fn like_video(&self, video_id: &str, like: bool) -> Result<Value> {
+        let endpoint = if like { "like/like" } else { "like/removelike" };
+        self.post_music(
+            endpoint,
+            &[],
+            json!({ "target": { "videoId": video_id } }),
+            false,
+            false,
+        )
+        .await
+    }
+
+    pub async fn save_playlist(&self, playlist_id: &str, save: bool) -> Result<Value> {
+        let endpoint = if save { "like/like" } else { "like/removelike" };
+        let clean = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
+        self.post_music(
+            endpoint,
+            &[],
+            json!({ "target": { "playlistId": clean } }),
+            false,
+            false,
+        )
+        .await
+    }
+
+    pub async fn subscribe_channel(&self, channel_id: &str, subscribe: bool) -> Result<Value> {
+        let endpoint = if subscribe {
+            "subscription/subscribe"
+        } else {
+            "subscription/unsubscribe"
+        };
+        self.post_music(
+            endpoint,
+            &[],
+            json!({ "channelIds": [channel_id] }),
+            false,
+            false,
+        )
+        .await
+    }
+
+    pub async fn create_playlist(
+        &self,
+        title: &str,
+        description: &str,
+        video_ids: &[String],
+    ) -> Result<Value> {
+        let mut body = json!({
+            "title": title,
+            "description": description,
+            "privacyStatus": "PRIVATE",
+        });
+        if !video_ids.is_empty() {
+            body["videoIds"] = json!(video_ids);
+        }
+        self.post_music("playlist/create", &[], body, false, false)
+            .await
+    }
+
+    pub async fn add_to_playlist(&self, playlist_id: &str, video_ids: &[String]) -> Result<Value> {
+        let clean = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
+        let actions: Vec<Value> = video_ids
+            .iter()
+            .map(|id| json!({ "action": "ACTION_ADD_VIDEO", "addedVideoId": id }))
+            .collect();
+        self.post_music(
+            "browse/edit_playlist",
+            &[],
+            json!({ "playlistId": clean, "actions": actions }),
+            false,
+            false,
+        )
+        .await
+    }
+
+    pub async fn remove_from_playlist(
+        &self,
+        playlist_id: &str,
+        video_id: &str,
+        set_video_id: &str,
+    ) -> Result<Value> {
+        let clean = playlist_id.strip_prefix("VL").unwrap_or(playlist_id);
+        self.post_music(
+            "browse/edit_playlist",
+            &[],
+            json!({
+                "playlistId": clean,
+                "actions": [{
+                    "action": "ACTION_REMOVE_VIDEO",
+                    "removedVideoId": video_id,
+                    "setVideoId": set_video_id
+                }]
+            }),
+            false,
+            false,
         )
         .await
     }

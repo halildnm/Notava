@@ -33,6 +33,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.0-alpha.2" date="2027-01-01" type="development">
+      <description>
+        <p>Major Apple Music–inspired UI redesign matching Notava mobile with animated artwork mesh gradient, floating frosted dock, and embedded symbolic icons. Adds YouTube account sign-in &amp; phone sync, full 7-tab Library, Explore &amp; Moods/Genres, Local Music scanner, Offline Downloads, Dual-mode Equalizer (2D Dynamic Tone Pad + 7-Band Manual), Replay stats, Notava AI Studio (Free Wikipedia/MusicBrainz + Ollama/Gemini/OpenAI), Genius lyric highlights, Listen Together rooms, ListenBrainz/Discord Rich Presence, portable backup JSON, and all Phase 2 QA fixes.</p>
+      </description>
+    </release>
     <release version="1.0.0-alpha.1.2" date="2027-01-01" type="development">
       <description>
         <p>Fixes stream "loading failed" errors by switching to multi-client yt-dlp JSON resolution with live probing, a local HTTP/1.1 loopback relay preserving headers and IPv4 affinity, native InnerTube fallback, libmpv error diagnostics, and automatic retry. Adds a built-in in-app Linux update checker and pkexec in-place package upgrader.</p>

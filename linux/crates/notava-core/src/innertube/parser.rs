@@ -142,9 +142,14 @@ pub fn parse_duration_secs(text: &str) -> Option<u64> {
 }
 
 fn is_tally_token(s: &str) -> bool {
-    let lower = s.to_ascii_lowercase();
+    let lower = s.to_lowercase();
     lower.contains("view")
         || lower.contains("play")
+        || lower.contains("like")
+        || lower.contains("beğeni")
+        || lower.contains("monthly audience")
+        || lower.contains("monthly listener")
+        || lower.contains("aylık dinleyici")
         || lower.contains("izlenme")
         || lower.contains("dinleme")
         || lower.contains("görüntüleme")
@@ -1084,6 +1089,7 @@ pub fn parse_watch_queue(root: &Value) -> Vec<Song> {
         let byline = runs_text(obj_get(Some(panel), "longBylineText"))
             .if_empty_then(|| runs_text(obj_get(Some(panel), "shortBylineText")));
         let mut artist_id = None;
+        let mut artist_from_run = None;
         let mut album_id = None;
         let mut album_name = None;
         if let Some(runs) = arr_get(obj_get(Some(panel), "longBylineText"), "runs") {
@@ -1096,6 +1102,9 @@ pub fn parse_watch_queue(root: &Value) -> Vec<Song> {
                 if let Some(id) = bid {
                     if id.starts_with("UC") && artist_id.is_none() {
                         artist_id = Some(id.to_string());
+                        if !text.is_empty() {
+                            artist_from_run = Some(text.to_string());
+                        }
                     } else if id.starts_with("MPRE") && album_id.is_none() {
                         album_id = Some(id.to_string());
                         if !text.is_empty() {
@@ -1105,6 +1114,7 @@ pub fn parse_watch_queue(root: &Value) -> Vec<Song> {
                 }
             }
         }
+        let artist_name = artist_from_run.unwrap_or_else(|| artist_from_subtitle(&byline));
         let duration_text = Some(runs_text(obj_get(Some(panel), "lengthText")))
             .filter(|s| is_duration_token(s.trim()));
         let thumbs = arr_get(obj_get(Some(panel), "thumbnail"), "thumbnails");
@@ -1115,7 +1125,7 @@ pub fn parse_watch_queue(root: &Value) -> Vec<Song> {
         out.push(Song {
             video_id: video_id.to_string(),
             title,
-            artist: artist_from_subtitle(&byline),
+            artist: artist_name,
             artist_id,
             album_id,
             album_name,
@@ -1153,6 +1163,169 @@ pub fn parse_lyrics_endpoint(next_response: &Value) -> Option<(String, Option<St
     let browse_id = str_get(Some(ep), "browseId")?;
     let params = str_get(Some(ep), "params").map(str::to_string);
     Some((browse_id.to_string(), params))
+}
+
+/// Parses signed-in YouTube Music profile metadata from `account/account_menu`.
+pub fn parse_account_profile(root: &Value) -> Option<crate::models::AccountProfile> {
+    let header = collect_renderers(root, "activeAccountHeaderRenderer")
+        .into_iter()
+        .next()?;
+    let name = runs_text(obj_get(Some(header), "accountName"));
+    if name.is_empty() {
+        return None;
+    }
+    let handle = Some(runs_text(obj_get(Some(header), "channelHandle"))).filter(|s| !s.is_empty());
+    let email = Some(runs_text(obj_get(Some(header), "email"))).filter(|s| !s.is_empty());
+    let thumbs = arr_get(obj_get(Some(header), "accountPhoto"), "thumbnails");
+    let avatar_url = best_thumbnail(thumbs);
+    Some(crate::models::AccountProfile {
+        name,
+        handle,
+        email,
+        avatar_url,
+        page_id: None,
+    })
+}
+
+/// Parses grid/shelf cards from library pages (`FEmusic_liked_playlists`, albums, artists).
+pub fn parse_library_items(root: &Value) -> Vec<ShelfItem> {
+    let mut items = Vec::new();
+    let mut seen = std::collections::HashSet::<String>::new();
+    for card in collect_renderers(root, "musicTwoRowItemRenderer") {
+        let title = runs_text(obj_get(Some(card), "title"));
+        if title.is_empty() {
+            continue;
+        }
+        let subtitle = runs_text(obj_get(Some(card), "subtitle"));
+        let nav = obj_get(Some(card), "navigationEndpoint");
+        let browse_id = str_get(obj_get(nav, "browseEndpoint"), "browseId").map(str::to_string);
+        let video_id = str_get(obj_get(nav, "watchEndpoint"), "videoId").map(str::to_string);
+        let key = browse_id
+            .as_deref()
+            .or(video_id.as_deref())
+            .unwrap_or(&title)
+            .to_string();
+        if !seen.insert(key) {
+            continue;
+        }
+        let thumbs = arr_get(
+            obj_get(
+                obj_get(
+                    obj_get(Some(card), "thumbnailRenderer"),
+                    "musicThumbnailRenderer",
+                ),
+                "thumbnail",
+            ),
+            "thumbnails",
+        );
+        items.push(ShelfItem {
+            title,
+            subtitle,
+            thumbnail_url: best_thumbnail(thumbs),
+            video_id,
+            browse_id,
+            is_video: false,
+        });
+    }
+    if items.is_empty() {
+        for row in collect_renderers(root, "musicResponsiveListItemRenderer") {
+            let nav = obj_get(Some(row), "navigationEndpoint");
+            let Some(bid) = str_get(obj_get(nav, "browseEndpoint"), "browseId") else {
+                continue;
+            };
+            if !seen.insert(bid.to_string()) {
+                continue;
+            }
+            let title = row
+                .get("flexColumns")
+                .and_then(Value::as_array)
+                .and_then(|cols| cols.first())
+                .map(|c| {
+                    runs_text(obj_get(
+                        obj_get(Some(c), "musicResponsiveListItemFlexColumnRenderer"),
+                        "text",
+                    ))
+                })
+                .unwrap_or_default();
+            if title.is_empty() {
+                continue;
+            }
+            let subtitle = row
+                .get("flexColumns")
+                .and_then(Value::as_array)
+                .and_then(|cols| cols.get(1))
+                .map(|c| {
+                    runs_text(obj_get(
+                        obj_get(Some(c), "musicResponsiveListItemFlexColumnRenderer"),
+                        "text",
+                    ))
+                })
+                .unwrap_or_default();
+            let thumbs = arr_get(
+                obj_get(
+                    obj_get(obj_get(Some(row), "thumbnail"), "musicThumbnailRenderer"),
+                    "thumbnail",
+                ),
+                "thumbnails",
+            );
+            items.push(ShelfItem {
+                title,
+                subtitle,
+                thumbnail_url: best_thumbnail(thumbs),
+                video_id: None,
+                browse_id: Some(bid.to_string()),
+                is_video: false,
+            });
+        }
+    }
+    items
+}
+
+/// Parses song rows from `FEmusic_liked_videos`, `FEmusic_history`, or playlist continuations.
+pub fn parse_library_songs(root: &Value) -> Vec<Song> {
+    let mut songs = Vec::new();
+    let mut seen = std::collections::HashSet::<String>::new();
+    for row in collect_renderers(root, "musicResponsiveListItemRenderer") {
+        if let Some(song) = parse_responsive_list_item(row, None, None, None, None) {
+            if seen.insert(song.video_id.clone()) {
+                songs.push(song);
+            }
+        }
+    }
+    songs
+}
+
+/// Parses `musicNavigationButtonRenderer` tiles from `FEmusic_moods_and_genres`.
+pub fn parse_mood_genres(root: &Value) -> Vec<crate::models::MoodGenreTile> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::<String>::new();
+    for btn in collect_renderers(root, "musicNavigationButtonRenderer") {
+        let title = runs_text(obj_get(Some(btn), "buttonText"));
+        if title.is_empty() {
+            continue;
+        }
+        let ep = obj_get(obj_get(Some(btn), "clickCommand"), "browseEndpoint");
+        let Some(browse_id) = str_get(ep, "browseId") else {
+            continue;
+        };
+        let params = str_get(ep, "params").map(str::to_string);
+        let key = format!("{browse_id}:{}", params.as_deref().unwrap_or(""));
+        if !seen.insert(key) {
+            continue;
+        }
+        let color_int = obj_get(Some(btn), "solid")
+            .and_then(|s| s.get("leftStripeColor"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0xFFFA2D48);
+        let stripe_color_hex = format!("#{:06x}", color_int & 0x00FF_FFFF);
+        out.push(crate::models::MoodGenreTile {
+            title,
+            browse_id: browse_id.to_string(),
+            params,
+            stripe_color_hex,
+        });
+    }
+    out
 }
 
 trait StrExt {

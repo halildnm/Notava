@@ -116,7 +116,9 @@ async fn handle_connection(
     http_default: reqwest::Client,
     http_ipv4: reqwest::Client,
 ) -> Result<()> {
-    let raw_req = read_http_headers(&mut socket).await?;
+    let raw_req = tokio::time::timeout(Duration::from_secs(10), read_http_headers(&mut socket))
+        .await
+        .map_err(|_| anyhow::anyhow!("stream proxy header read timed out"))??;
     if raw_req.is_empty() {
         return Ok(());
     }

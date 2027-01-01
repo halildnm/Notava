@@ -13,6 +13,7 @@ pub enum MprisUpdate {
         art_path: Option<PathBuf>,
     },
     Snapshot(PlaybackSnapshot),
+    Seeked(f64),
     Shuffle(bool),
     Repeat(RepeatMode),
     Shutdown,
@@ -88,6 +89,10 @@ async fn run_mpris(
         let _ = c.send_blocking(UiCommand::Pause);
     });
     let c = cmd_tx.clone();
+    player.connect_stop(move |_| {
+        let _ = c.send_blocking(UiCommand::StopPlayback);
+    });
+    let c = cmd_tx.clone();
     player.connect_play_pause(move |_| {
         let _ = c.send_blocking(UiCommand::TogglePause);
     });
@@ -110,6 +115,24 @@ async fn run_mpris(
         let _ = c.send_blocking(UiCommand::SeekAbsolute(secs));
     });
     let c = cmd_tx.clone();
+    player.connect_set_shuffle(move |_, shuffle| {
+        let _ = c.send_blocking(UiCommand::SetShuffle(shuffle));
+    });
+    let c = cmd_tx.clone();
+    player.connect_set_loop_status(move |_, status| {
+        let mode = match status {
+            LoopStatus::None => RepeatMode::Off,
+            LoopStatus::Playlist => RepeatMode::All,
+            LoopStatus::Track => RepeatMode::One,
+        };
+        let _ = c.send_blocking(UiCommand::SetRepeat(mode));
+    });
+    let c = cmd_tx.clone();
+    player.connect_set_volume(move |_, vol| {
+        let pct = (vol.clamp(0.0, 1.0)) * 100.0;
+        let _ = c.send_blocking(UiCommand::SetVolume(pct));
+    });
+    let c = cmd_tx.clone();
     player.connect_raise(move |_| {
         let _ = c.send_blocking(UiCommand::ShowMainWindow);
     });
@@ -120,9 +143,11 @@ async fn run_mpris(
 
     tokio::task::spawn_local(player.run());
 
+    let mut current_meta: Option<Metadata> = None;
     let mut current_track_id: Option<String> = None;
     let mut last_status = PlaybackStatus::Stopped;
     let mut last_volume = -1.0_f64;
+    let mut last_length_secs: i64 = 0;
 
     while let Some(msg) = rx.recv().await {
         match msg {
@@ -150,8 +175,9 @@ async fn run_mpris(
                     if let Some(al) = s.album_name {
                         meta.set_album(Some(al));
                     }
-                    if let Some(dur) = s.duration_secs {
-                        meta.set_length(Some(Time::from_secs(dur as i64)));
+                    last_length_secs = s.duration_secs.unwrap_or(0) as i64;
+                    if last_length_secs > 0 {
+                        meta.set_length(Some(Time::from_secs(last_length_secs)));
                     }
                     if let Some(p) = art_path {
                         if let Ok(u) = url::Url::from_file_path(p) {
@@ -160,9 +186,12 @@ async fn run_mpris(
                     } else if let Some(url) = fallback_art {
                         meta.set_art_url(Some(url));
                     }
+                    current_meta = Some(meta.clone());
                     let _ = player.set_metadata(meta).await;
                 } else {
                     current_track_id = None;
+                    current_meta = None;
+                    last_length_secs = 0;
                     let _ = player.set_metadata(Metadata::new()).await;
                     let _ = player.set_playback_status(PlaybackStatus::Stopped).await;
                     last_status = PlaybackStatus::Stopped;
@@ -181,11 +210,24 @@ async fn run_mpris(
                     let _ = player.set_playback_status(status).await;
                 }
                 player.set_position(Time::from_micros((snap.position_secs * 1_000_000.0) as i64));
+                let dur_i = snap.duration_secs.round() as i64;
+                if dur_i > 0 && (dur_i - last_length_secs).abs() >= 2 {
+                    if let Some(ref mut meta) = current_meta {
+                        last_length_secs = dur_i;
+                        meta.set_length(Some(Time::from_secs(dur_i)));
+                        let _ = player.set_metadata(meta.clone()).await;
+                    }
+                }
                 let vol = (snap.volume / 100.0).clamp(0.0, 1.0);
                 if (vol - last_volume).abs() >= 0.02 {
                     last_volume = vol;
                     let _ = player.set_volume(vol).await;
                 }
+            }
+            MprisUpdate::Seeked(secs) => {
+                let _ = player
+                    .seeked(Time::from_micros((secs.max(0.0) * 1_000_000.0) as i64))
+                    .await;
             }
             MprisUpdate::Shuffle(s) => {
                 let _ = player.set_shuffle(s).await;

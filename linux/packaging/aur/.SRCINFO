@@ -1,6 +1,6 @@
 pkgbase = notava-linux
-	pkgdesc = Native GTK4/Libadwaita YouTube Music player with libmpv and synced lyrics
-	pkgver = 1.0.0alpha1.2
+	pkgdesc = Native GTK4/Libadwaita YouTube Music player with libmpv, Apple Music UI, AI DJ & phone sync
+	pkgver = 1.0.0alpha2
 	pkgrel = 1
 	url = https://github.com/halildnm/Notava
 	arch = x86_64
@@ -15,11 +15,13 @@ pkgbase = notava-linux
 	depends = sqlite
 	depends = yt-dlp
 	depends = hicolor-icon-theme
+	depends = adwaita-icon-theme
 	optdepends = deno: JavaScript runtime for full yt-dlp YouTube support
 	optdepends = nodejs: Alternative JavaScript runtime for yt-dlp
+	optdepends = polkit: Graphical authorization for in-app updates
 	options = !lto
 	options = !debug
-	source = notava-linux-linux-v1.0.0-alpha.1.2.tar.gz::https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.1.2.tar.gz
+	source = notava-linux-linux-v1.0.0-alpha.2.tar.gz::https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.2.tar.gz
 	sha256sums = SKIP
 
 pkgname = notava-linux

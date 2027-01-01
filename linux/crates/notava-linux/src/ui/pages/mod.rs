@@ -1,4 +1,10 @@
+pub mod ai_dj;
 pub mod detail;
+pub mod equalizer;
+pub mod explore;
 pub mod home;
+pub mod library;
+pub mod listen_together;
+pub mod replay;
 pub mod search;
 pub mod settings;

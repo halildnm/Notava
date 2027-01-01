@@ -192,3 +192,105 @@ pub struct ArtistPage {
     pub shelves: Vec<HomeShelf>,
     pub radio_playlist_id: Option<String>,
 }
+
+/// Signed-in Google / YouTube Music account profile metadata.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountProfile {
+    pub name: String,
+    pub handle: Option<String>,
+    pub email: Option<String>,
+    pub avatar_url: Option<String>,
+    pub page_id: Option<String>,
+}
+
+/// Colored mood / genre tile displayed on the Explore screen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoodGenreTile {
+    pub title: String,
+    pub browse_id: String,
+    pub params: Option<String>,
+    pub stripe_color_hex: String,
+}
+
+/// A local user-created playlist stored in SQLite (works offline too).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalPlaylist {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub track_count: usize,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+/// A track downloaded to disk for offline playback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DownloadedTrack {
+    pub song: Song,
+    pub file_path: PathBuf,
+    pub size_bytes: u64,
+    pub downloaded_at: i64,
+}
+
+/// Aggregated listening stats for the Replay screen.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplayStats {
+    pub total_plays: u64,
+    pub total_seconds: u64,
+    pub top_songs: Vec<(Song, u64)>,
+    pub top_artists: Vec<(String, Option<String>, u64)>,
+    pub recent_plays: Vec<(Song, i64)>,
+}
+
+/// Complete snapshot of the Library page (synced YouTube + offline local).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LibrarySnapshot {
+    pub signed_in: bool,
+    pub liked_songs: Vec<Song>,
+    pub yt_playlists: Vec<ShelfItem>,
+    pub yt_albums: Vec<ShelfItem>,
+    pub yt_artists: Vec<ShelfItem>,
+    pub yt_history: Vec<Song>,
+    pub local_playlists: Vec<LocalPlaylist>,
+    pub downloads: Vec<DownloadedTrack>,
+    pub local_tracks: Vec<Song>,
+    pub local_history: Vec<Song>,
+}
+
+/// Appearance theme preference matching Android Notava.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeMode {
+    System,
+    Dark,
+    Light,
+}
+
+impl ThemeMode {
+    pub fn from_setting(val: &str) -> Self {
+        match val.trim().to_ascii_lowercase().as_str() {
+            "dark" => Self::Dark,
+            "light" => Self::Light,
+            _ => Self::System,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Dark => "dark",
+            Self::Light => "light",
+        }
+    }
+}
+
+/// Portable backup JSON schema for Desktop ↔ Phone / backup transfer.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NotavaBackup {
+    pub version: u32,
+    pub exported_at: i64,
+    pub liked_songs: Vec<Song>,
+    pub local_playlists: Vec<(LocalPlaylist, Vec<Song>)>,
+    pub play_history: Vec<(Song, i64)>,
+    pub settings: std::collections::BTreeMap<String, String>,
+}

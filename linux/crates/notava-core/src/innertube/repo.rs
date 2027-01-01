@@ -108,6 +108,113 @@ impl YtMusicRepo {
         Ok(parser::parse_artist_page(&raw, browse_id))
     }
 
+    pub async fn mood_browse(&self, browse_id: &str, params: Option<&str>) -> Result<HomeFeed> {
+        let raw = self.client.browse(browse_id, params).await?;
+        Ok(parser::parse_home(&raw))
+    }
+
+    pub async fn album_or_playlist_continuation(&self, token: &str) -> Result<AlbumOrPlaylistPage> {
+        let raw = self.client.browse_continuation(token).await?;
+        Ok(parser::parse_album_or_playlist(&raw, ""))
+    }
+
+    pub async fn account_profile(&self) -> Result<Option<crate::models::AccountProfile>> {
+        let raw = self.client.account_menu().await?;
+        Ok(parser::parse_account_profile(&raw))
+    }
+
+    pub async fn explore(&self) -> Result<HomeFeed> {
+        let (exp_res, charts_res, new_res) = tokio::join!(
+            self.client.browse("FEmusic_explore", None),
+            self.client.browse("FEmusic_charts", None),
+            self.client.browse("FEmusic_new_releases", None),
+        );
+        let mut shelves = Vec::new();
+        let mut seen_titles = std::collections::HashSet::new();
+        for raw in [exp_res, new_res, charts_res].into_iter().flatten() {
+            let feed = parser::parse_home(&raw);
+            for shelf in feed.shelves {
+                if !shelf.items.is_empty() && seen_titles.insert(shelf.title.clone()) {
+                    shelves.push(shelf);
+                }
+            }
+        }
+        Ok(HomeFeed {
+            shelves,
+            chips: Vec::new(),
+            continuation: None,
+        })
+    }
+
+    pub async fn moods_and_genres(&self) -> Result<Vec<crate::models::MoodGenreTile>> {
+        let raw = self.client.browse("FEmusic_moods_and_genres", None).await?;
+        Ok(parser::parse_mood_genres(&raw))
+    }
+
+    pub async fn library_liked_songs(&self) -> Result<Vec<Song>> {
+        let raw = self.client.browse("FEmusic_liked_videos", None).await?;
+        Ok(parser::parse_library_songs(&raw))
+    }
+
+    pub async fn library_playlists(&self) -> Result<Vec<crate::models::ShelfItem>> {
+        let raw = self.client.browse("FEmusic_liked_playlists", None).await?;
+        Ok(parser::parse_library_items(&raw))
+    }
+
+    pub async fn library_albums(&self) -> Result<Vec<crate::models::ShelfItem>> {
+        let raw = self.client.browse("FEmusic_liked_albums", None).await?;
+        Ok(parser::parse_library_items(&raw))
+    }
+
+    pub async fn library_artists(&self) -> Result<Vec<crate::models::ShelfItem>> {
+        let raw = self
+            .client
+            .browse("FEmusic_library_corpus_track_artists", None)
+            .await?;
+        Ok(parser::parse_library_items(&raw))
+    }
+
+    pub async fn library_history(&self) -> Result<Vec<Song>> {
+        let raw = self.client.browse("FEmusic_history", None).await?;
+        Ok(parser::parse_library_songs(&raw))
+    }
+
+    pub async fn like_song(&self, video_id: &str, like: bool) -> Result<()> {
+        let _ = self.client.like_video(video_id, like).await?;
+        Ok(())
+    }
+
+    pub async fn save_playlist(&self, playlist_id: &str, save: bool) -> Result<()> {
+        let _ = self.client.save_playlist(playlist_id, save).await?;
+        Ok(())
+    }
+
+    pub async fn subscribe_artist(&self, channel_id: &str, subscribe: bool) -> Result<()> {
+        let _ = self.client.subscribe_channel(channel_id, subscribe).await?;
+        Ok(())
+    }
+
+    pub async fn create_playlist(
+        &self,
+        title: &str,
+        description: &str,
+        video_ids: &[String],
+    ) -> Result<Option<String>> {
+        let raw = self
+            .client
+            .create_playlist(title, description, video_ids)
+            .await?;
+        Ok(raw
+            .get("playlistId")
+            .and_then(Value::as_str)
+            .map(str::to_string))
+    }
+
+    pub async fn add_to_playlist(&self, playlist_id: &str, video_ids: &[String]) -> Result<()> {
+        let _ = self.client.add_to_playlist(playlist_id, video_ids).await?;
+        Ok(())
+    }
+
     /// Loads YouTube Music's `RDAMVM` watch queue (used for autoplay/chain radio).
     pub async fn radio_tracks(&self, video_id: &str, limit: usize) -> Result<Vec<Song>> {
         let pl = format!("RDAMVM{video_id}");

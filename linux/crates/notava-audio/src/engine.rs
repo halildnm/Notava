@@ -18,6 +18,13 @@ pub enum AudioCommand {
     AppendGapless {
         url: String,
     },
+    SetEqualizer {
+        enabled: bool,
+        bands_db: [f64; 7],
+        balance: f64,
+        loudness_norm: bool,
+    },
+    SetSpeed(f64),
     Pause,
     Resume,
     TogglePause,
@@ -28,6 +35,39 @@ pub enum AudioCommand {
     Shutdown,
 }
 
+pub const EQ_FREQUENCIES: [u32; 7] = [60, 170, 310, 600, 1000, 3000, 6000];
+
+/// Builds a `libmpv` `af` filter string using FFmpeg `lavfi` filters for
+/// 7-band parametric EQ, stereo balance, and optional EBU R128 loudness normalization.
+pub fn build_af_chain(
+    enabled: bool,
+    bands_db: [f64; 7],
+    balance: f64,
+    loudness_norm: bool,
+) -> String {
+    let mut filters = Vec::new();
+    if enabled {
+        for (freq, gain) in EQ_FREQUENCIES.iter().zip(bands_db.iter()) {
+            let g = gain.clamp(-12.0, 12.0);
+            if g.abs() >= 0.05 {
+                filters.push(format!("equalizer=f={freq}:t=q:w=1.4:g={g:.2}"));
+            }
+        }
+        let bal = balance.clamp(-1.0, 1.0);
+        if bal.abs() >= 0.02 {
+            filters.push(format!("stereotools=balance_out={bal:.2}"));
+        }
+    }
+    if loudness_norm {
+        filters.push("loudnorm=I=-14:TP=-1.5:LRA=11".to_string());
+    }
+    if filters.is_empty() {
+        String::new()
+    } else {
+        format!("lavfi=[{}]", filters.join(","))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct PlaybackSnapshot {
     pub playing: bool,
@@ -35,6 +75,7 @@ pub struct PlaybackSnapshot {
     pub position_secs: f64,
     pub duration_secs: f64,
     pub volume: f64,
+    pub speed: f64,
     pub track_ended_nonce: u64,
     pub error_nonce: u64,
     pub error: Option<String>,
@@ -48,6 +89,7 @@ impl Default for PlaybackSnapshot {
             position_secs: 0.0,
             duration_secs: 0.0,
             volume: 85.0,
+            speed: 1.0,
             track_ended_nonce: 0,
             error_nonce: 0,
             error: None,
@@ -315,6 +357,7 @@ fn run_mpv_thread(
         observe(handle, "core-idle", mpv_sys::MPV_FORMAT_FLAG, 4);
         observe(handle, "paused-for-cache", mpv_sys::MPV_FORMAT_FLAG, 5);
         observe(handle, "volume", mpv_sys::MPV_FORMAT_DOUBLE, 6);
+        observe(handle, "speed", mpv_sys::MPV_FORMAT_DOUBLE, 7);
     }
 
     if let Ok(mut g) = wakeup_slot.lock() {
@@ -327,6 +370,7 @@ fn run_mpv_thread(
     let mut core_idle = true;
     let mut buffering = false;
     let mut suppress_next_eof = false;
+    let mut has_gapless_appended = false;
     let mut last_log_error: Option<(c_int, String)> = None;
     let mut running = true;
 
@@ -341,6 +385,8 @@ fn run_mpv_thread(
                     headers,
                 } => {
                     suppress_next_eof = true;
+                    has_gapless_appended = false;
+                    buffering = false;
                     last_log_error = None;
                     state.error = None;
                     state.position_secs = 0.0;
@@ -377,7 +423,38 @@ fn run_mpv_thread(
                     let _ = state_tx.send(state.clone());
                 }
                 AudioCommand::AppendGapless { url } => {
-                    let _ = unsafe { run_cmd(handle, &["loadfile", &url, "append"]) };
+                    if has_gapless_appended {
+                        let _ = unsafe { run_cmd(handle, &["playlist-remove", "1"]) };
+                    }
+                    if unsafe { run_cmd(handle, &["loadfile", &url, "append"]) }.is_ok() {
+                        has_gapless_appended = true;
+                    }
+                }
+                AudioCommand::SetEqualizer {
+                    enabled,
+                    bands_db,
+                    balance,
+                    loudness_norm,
+                } => {
+                    let af = build_af_chain(enabled, bands_db, balance, loudness_norm);
+                    unsafe {
+                        set_prop_str(handle, "af", &af);
+                    }
+                }
+                AudioCommand::SetSpeed(spd) => {
+                    let mut s: c_double = spd.clamp(0.5, 2.0);
+                    if let Ok(k) = CString::new("speed") {
+                        unsafe {
+                            mpv_sys::mpv_set_property(
+                                handle,
+                                k.as_ptr(),
+                                mpv_sys::MPV_FORMAT_DOUBLE,
+                                (&mut s as *mut c_double).cast::<c_void>(),
+                            );
+                        }
+                    }
+                    state.speed = s;
+                    let _ = state_tx.send(state.clone());
                 }
                 AudioCommand::Pause => {
                     let mut flag: c_int = 1;
@@ -433,11 +510,14 @@ fn run_mpv_thread(
                 }
                 AudioCommand::Stop => {
                     suppress_next_eof = true;
+                    has_gapless_appended = false;
+                    buffering = false;
                     last_log_error = None;
                     let _ = unsafe { run_cmd(handle, &["stop"]) };
                     state.playing = false;
                     state.buffering = false;
                     state.position_secs = 0.0;
+                    state.duration_secs = 0.0;
                     let _ = state_tx.send(state.clone());
                 }
                 AudioCommand::Shutdown => {
@@ -510,6 +590,7 @@ fn run_mpv_thread(
                 changed = true;
             }
             mpv_sys::MPV_EVENT_FILE_LOADED => {
+                buffering = false;
                 state.buffering = false;
                 state.error = None;
                 last_log_error = None;
@@ -532,6 +613,7 @@ fn run_mpv_thread(
                             Some((_, detail)) => format!("{base} ({detail})"),
                             None => base,
                         };
+                        buffering = false;
                         state.error = Some(combined);
                         state.error_nonce += 1;
                         state.playing = false;
@@ -578,6 +660,13 @@ fn run_mpv_thread(
                             let vol = unsafe { *(prop.data.cast::<c_double>()) }.clamp(0.0, 100.0);
                             if (vol - state.volume).abs() >= 0.5 {
                                 state.volume = vol;
+                                changed = true;
+                            }
+                        }
+                        7 if prop.format == mpv_sys::MPV_FORMAT_DOUBLE => {
+                            let spd = unsafe { *(prop.data.cast::<c_double>()) }.clamp(0.5, 2.0);
+                            if (spd - state.speed).abs() >= 0.01 {
+                                state.speed = spd;
                                 changed = true;
                             }
                         }
@@ -655,5 +744,18 @@ mod tests {
         engine.send(AudioCommand::Shutdown);
         std::thread::sleep(std::time::Duration::from_millis(60));
         assert!(saw_error, "expected libmpv error_nonce to increment");
+    }
+
+    #[test]
+    fn af_chain_builds_valid_lavfi_expressions() {
+        assert_eq!(build_af_chain(false, [3.0; 7], 0.0, false), "");
+        assert_eq!(build_af_chain(true, [0.0; 7], 0.0, false), "");
+        let chain = build_af_chain(true, [4.0, 0.0, 0.0, 0.0, 0.0, 0.0, -2.5], 0.25, true);
+        assert!(chain.starts_with("lavfi=["));
+        assert!(chain.ends_with(']'));
+        assert!(chain.contains("equalizer=f=60:t=q:w=1.4:g=4.00"));
+        assert!(chain.contains("equalizer=f=6000:t=q:w=1.4:g=-2.50"));
+        assert!(chain.contains("stereotools=balance_out=0.25"));
+        assert!(chain.contains("loudnorm=I=-14:TP=-1.5:LRA=11"));
     }
 }

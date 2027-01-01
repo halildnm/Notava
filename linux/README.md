@@ -2,13 +2,14 @@
 
 Native Linux music player for [Notava](https://github.com/halildnm/Notava), built from scratch in **Rust + GTK4 / Libadwaita + libmpv**.
 
-## Features (`linux-v1.0.0-alpha.1.2`)
-- **Direct YouTube Music browsing & search** via native Rust InnerTube (`WEB_REMIX`)
-- **Resilient gapless audio playback** via `libmpv` (PipeWire / PulseAudio / ALSA) with multi-client `yt-dlp --dump-single-json`, live stream probing, local HTTP/1.1 loopback relay (preserving HTTP headers & IPv4 affinity), native InnerTube fallback, and automatic retry
-- **Built-in in-app updater** with SHA-256 verification and one-click in-place upgrades via `pkexec` (`dnf upgrade` / `pacman -U` / `apt-get install`) — no need to uninstall previous versions
-- **Full-screen blurred-artwork player** with synced lyrics (`BetterLyrics`, `LyricsPlus`, `LRCLIB`, `YouTube Music`), editable queue, and YouTube Music's pure **"You might also like" / "Bunları da beğenebilirsin"** 4-row horizontal column drawer
-- **Compact Mini Player window** (`Ctrl+M`)
-- **Linux desktop integration:** MPRIS2 (`org.mpris.MediaPlayer2`), system tray minimize-on-close (`StatusNotifierItem`), automatic **Turkish / English** localization, and full keyboard shortcuts
+## Features (`linux-v1.0.0-alpha.2`)
+- **Apple Music–inspired design matching Notava mobile:** pure `#000000` / `#FFFFFF` surfaces, `#FA2D48` accent, frosted floating player dock, animated 4-blob artwork mesh gradient, word-by-word karaoke lyrics, and embedded symbolic icons
+- **YouTube Music account sign-in & phone sync:** browser cookie import or Cookie/cURL paste syncing playlists, liked songs, albums, artists, history, and authenticated `yt-dlp` cookies, plus portable **Notava Backup JSON** export/import
+- **Full Library (7 tabs) & Discovery:** Liked, Playlists, Albums, Artists, Offline Downloads (`~/Music/Notava`), Local Music scanner (`lofty`), History, Explore & Moods/Genres, and **"You might also like"** drawer
+- **Dual-mode Equalizer & Audio Controls:** Dynamic 2D tone pad + Manual 7-band EQ with presets, stereo balance, loudness normalization, playback speed, and sleep timer
+- **AI Studio & Genius Highlights:** Free Wikipedia/MusicBrainz grounding plus optional Ollama / Gemini / OpenAI BYOK providers, and interactive Genius lyric annotations
+- **Social & Scrobbling:** **Listen Together** rooms (shared backend protocol), ListenBrainz scrobbling, Discord Rich Presence, MPRIS2 controls, Compact Mini Player (`Ctrl+M`), system tray, desktop notifications, and full **Turkish / English** localization
+- **Resilient playback & in-app updater:** multi-client `yt-dlp --dump-single-json`, loopback HTTP/1.1 relay, native InnerTube fallback, automatic retry, and SHA-256 verified `pkexec` in-place upgrades
 
 ## Installation & In-Place Upgrade
 
@@ -19,16 +20,16 @@ Native Linux music player for [Notava](https://github.com/halildnm/Notava), buil
 sudo dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
 
 # Install
-sudo dnf install -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0.alpha.1.2-1.fc*.x86_64.rpm
+sudo dnf install -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0~alpha.2-1.fc*.x86_64.rpm
 
 # Upgrade in place (no uninstall needed)
-sudo dnf upgrade -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0.alpha.1.2-1.fc*.x86_64.rpm
+sudo dnf upgrade -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0~alpha.2-1.fc*.x86_64.rpm
 ```
 
 ### Arch Linux (Pre-built package or PKGBUILD)
 ```bash
 # Fast in-place install / upgrade (no compilation)
-sudo pacman -U ./notava-linux-1.0.0alpha1.2-1-x86_64.pkg.tar.zst
+sudo pacman -U ./notava-linux-1.0.0alpha2-1-x86_64.pkg.tar.zst
 
 # Or build from PKGBUILD
 makepkg -si
@@ -37,7 +38,7 @@ makepkg -si
 ### Ubuntu / Debian (DEB)
 ```bash
 # Install / upgrade in place
-sudo apt install -y ./notava-linux_1.0.0.alpha.1.2-1_amd64.deb
+sudo apt install -y ./notava-linux_1.0.0~alpha.2-1_amd64.deb
 ```
 
 ### Build from Source

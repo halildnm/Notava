@@ -1,21 +1,64 @@
 use crate::app::{AppBackend, UiCommand, UiEvent};
 use crate::ui::helpers::{format_time, load_picture};
 use crate::ui::mini_window::MiniWindow;
+use crate::ui::pages::ai_dj::AiDjPage;
 use crate::ui::pages::detail::DetailPage;
+use crate::ui::pages::equalizer::EqualizerPage;
+use crate::ui::pages::explore::ExplorePage;
 use crate::ui::pages::home::HomePage;
+use crate::ui::pages::library::LibraryPage;
+use crate::ui::pages::listen_together::ListenTogetherPage;
+use crate::ui::pages::replay::ReplayPage;
 use crate::ui::pages::search::SearchPage;
 use crate::ui::pages::settings::SettingsPage;
 use crate::ui::player_overlay::{PlayerOverlay, PlayerPane};
 use gtk4::gdk;
+use gtk4::gio;
 use gtk4::glib;
 use gtk4::prelude::*;
 use libadwaita as adw;
 use libadwaita::prelude::*;
-use notava_audio::{PlaybackSnapshot, RepeatMode};
-use notava_core::{strings, Lang, UpdateInfo};
+use notava_audio::RepeatMode;
+use notava_core::{strings, Lang, Song, ThemeMode, UpdateInfo};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+
+#[derive(Debug, Clone)]
+enum DetailEntry {
+    AlbumOrPlaylist(String),
+    Artist(String),
+}
+
+fn apply_theme(window: &adw::ApplicationWindow, mini: &adw::Window, mode: ThemeMode) {
+    let style = adw::StyleManager::default();
+    let is_dark = match mode {
+        ThemeMode::Dark => {
+            style.set_color_scheme(adw::ColorScheme::ForceDark);
+            true
+        }
+        ThemeMode::Light => {
+            style.set_color_scheme(adw::ColorScheme::ForceLight);
+            false
+        }
+        ThemeMode::System => {
+            style.set_color_scheme(adw::ColorScheme::Default);
+            style.is_dark()
+        }
+    };
+    for w in [
+        window.upcast_ref::<gtk4::Widget>(),
+        mini.upcast_ref::<gtk4::Widget>(),
+    ] {
+        if is_dark {
+            w.add_css_class("notava-theme-dark");
+            w.remove_css_class("notava-theme-light");
+        } else {
+            w.add_css_class("notava-theme-light");
+            w.remove_css_class("notava-theme-dark");
+        }
+    }
+}
 
 pub fn build_main_window(
     app: &adw::Application,
@@ -24,41 +67,52 @@ pub fn build_main_window(
     event_rx: async_channel::Receiver<UiEvent>,
 ) -> adw::ApplicationWindow {
     let initial_lang = backend.current_lang();
+    let initial_theme = backend.theme_mode();
     let lang_cell = Rc::new(Cell::new(initial_lang));
     let s = strings(initial_lang);
 
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title(s.app_name)
-        .default_width(1220)
-        .default_height(780)
+        .default_width(1260)
+        .default_height(800)
         .build();
-    window.set_size_request(760, 540);
+    window.set_size_request(720, 520);
     window.add_css_class("notava-shell");
 
-    let toast_overlay = adw::ToastOverlay::new();
-    let root_overlay = gtk4::Overlay::new();
-    toast_overlay.set_child(Some(&root_overlay));
+    let mini = MiniWindow::new(app, cmd_tx.clone(), initial_lang);
+    apply_theme(&window, &mini.window, initial_theme);
 
-    // Main vertical layout: SplitView + persistent bottom mini bar
+    let root_overlay = gtk4::Overlay::new();
     let shell_col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     shell_col.set_vexpand(true);
     shell_col.set_hexpand(true);
 
-    let split_view = adw::OverlaySplitView::new();
-    split_view.set_min_sidebar_width(210.0);
-    split_view.set_max_sidebar_width(240.0);
-    split_view.set_vexpand(true);
+    // Fix High #14: ToastOverlay wraps ONLY the content split view, never covering the bottom player dock!
+    let toast_overlay = adw::ToastOverlay::new();
+    toast_overlay.set_vexpand(true);
+    toast_overlay.set_hexpand(true);
 
-    // Sidebar
-    let sidebar_box = gtk4::Box::new(gtk4::Orientation::Vertical, 6);
+    let split_view = adw::OverlaySplitView::new();
+    split_view.set_min_sidebar_width(214.0);
+    split_view.set_max_sidebar_width(248.0);
+    split_view.set_vexpand(true);
+    toast_overlay.set_child(Some(&split_view));
+
+    // Fix Medium #36: responsive breakpoint collapses sidebar on narrow windows (<860sp)
+    let bp = adw::Breakpoint::new(adw::BreakpointCondition::parse("max-width: 860sp").unwrap());
+    bp.add_setter(&split_view, "collapsed", Some(&true.to_value()));
+    window.add_breakpoint(bp);
+
+    // --- Sidebar ---
+    let sidebar_box = gtk4::Box::new(gtk4::Orientation::Vertical, 4);
     sidebar_box.add_css_class("notava-sidebar");
 
     let brand_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
     brand_row.set_margin_start(16);
     brand_row.set_margin_end(16);
     brand_row.set_margin_top(16);
-    brand_row.set_margin_bottom(10);
+    brand_row.set_margin_bottom(12);
     let brand_icon = gdk::Texture::from_bytes(&glib::Bytes::from_static(include_bytes!(
         "../../../../../Logo.png"
     )))
@@ -74,38 +128,62 @@ pub fn build_main_window(
     let nav_list = gtk4::ListBox::new();
     nav_list.set_selection_mode(gtk4::SelectionMode::Single);
     nav_list.add_css_class("navigation-sidebar");
+    nav_list.set_vexpand(true);
 
-    let (row_home, lbl_home) = make_nav_row("go-home-symbolic", s.nav_home, None);
-    let (row_search, lbl_search) = make_nav_row("system-search-symbolic", s.nav_search, None);
-    let (row_lib, lbl_lib) = make_nav_row(
-        "library-music-symbolic",
-        s.nav_library_soon,
-        Some(s.phase_badge_p2),
-    );
-    let (row_dj, lbl_dj) =
-        make_nav_row("starred-symbolic", s.nav_ai_dj_soon, Some(s.phase_badge_p3));
-    let (row_settings, lbl_settings) = make_nav_row("emblem-system-symbolic", s.nav_settings, None);
+    let (row_home, lbl_home) = make_nav_row("notava-home-symbolic", s.nav_home);
+    let (row_explore, lbl_explore) = make_nav_row("notava-explore-symbolic", s.nav_explore);
+    let (row_search, lbl_search) = make_nav_row("notava-search-symbolic", s.nav_search);
+    let (row_lib, lbl_lib) = make_nav_row("notava-library-symbolic", s.nav_library);
+    let (row_replay, lbl_replay) = make_nav_row("notava-replay-symbolic", s.nav_replay);
+    let (row_dj, lbl_dj) = make_nav_row("notava-ai-symbolic", s.nav_ai_dj);
+    let (row_eq, lbl_eq) = make_nav_row("notava-eq-symbolic", s.nav_equalizer);
+    let (row_jam, lbl_jam) = make_nav_row("notava-jam-symbolic", s.nav_listen_together);
+    let (row_settings, lbl_settings) = make_nav_row("notava-settings-symbolic", s.nav_settings);
 
-    row_lib.set_selectable(false);
-    row_lib.set_sensitive(false);
-    row_dj.set_selectable(false);
-    row_dj.set_sensitive(false);
-
-    nav_list.append(&row_home);
-    nav_list.append(&row_search);
-    nav_list.append(&row_lib);
-    nav_list.append(&row_dj);
-    nav_list.append(&row_settings);
+    for r in [
+        &row_home,
+        &row_explore,
+        &row_search,
+        &row_lib,
+        &row_replay,
+        &row_dj,
+        &row_eq,
+        &row_jam,
+        &row_settings,
+    ] {
+        nav_list.append(r);
+    }
     nav_list.select_row(Some(&row_home));
     sidebar_box.append(&nav_list);
 
+    // Compact account chip at bottom of sidebar
+    let acct_btn = gtk4::Button::new();
+    acct_btn.add_css_class("flat");
+    acct_btn.set_margin_start(10);
+    acct_btn.set_margin_end(10);
+    acct_btn.set_margin_bottom(10);
+    let acct_row_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
+    let acct_icon = gtk4::Image::from_icon_name("notava-account-symbolic");
+    let signed_in_cell = Rc::new(Cell::new(backend.repo.client().is_signed_in()));
+    let acct_lbl = gtk4::Label::new(Some(if signed_in_cell.get() {
+        "YouTube Music"
+    } else {
+        s.sidebar_sign_in
+    }));
+    acct_lbl.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    acct_lbl.add_css_class("notava-card-sub");
+    acct_row_box.append(&acct_icon);
+    acct_row_box.append(&acct_lbl);
+    acct_btn.set_child(Some(&acct_row_box));
+    sidebar_box.append(&acct_btn);
+
     split_view.set_sidebar(Some(&sidebar_box));
 
-    // Content area with header bar + yt-dlp missing banner + stack
+    // --- Content area ---
     let content_col = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
     let header = adw::HeaderBar::new();
     let toggle_sidebar_btn = gtk4::ToggleButton::new();
-    toggle_sidebar_btn.set_icon_name("sidebar-show-symbolic");
+    toggle_sidebar_btn.set_icon_name("notava-sidebar-symbolic");
     toggle_sidebar_btn.set_active(true);
     let sv_c = split_view.clone();
     toggle_sidebar_btn.connect_toggled(move |b| {
@@ -136,31 +214,82 @@ pub fn build_main_window(
 
     let stack = gtk4::Stack::new();
     stack.set_transition_type(gtk4::StackTransitionType::Crossfade);
-    stack.set_transition_duration(140);
+    stack.set_transition_duration(160);
     stack.set_vexpand(true);
     stack.set_hexpand(true);
 
     let home_page = HomePage::new(cmd_tx.clone(), initial_lang);
+    let explore_page = ExplorePage::new(initial_lang);
     let search_page = SearchPage::new(cmd_tx.clone(), initial_lang);
-    let prev_page_name = Rc::new(RefCell::new("home".to_string()));
-    let stack_for_back = stack.clone();
-    let prev_for_back = prev_page_name.clone();
-    let detail_page = DetailPage::new(
-        move || {
-            let target = prev_for_back.borrow().clone();
-            stack_for_back.set_visible_child_name(&target);
-        },
-        initial_lang,
+    search_page.set_recent_searches(backend.db.recent_searches(12), initial_lang);
+    let library_page = LibraryPage::new(cmd_tx.clone(), initial_lang);
+    library_page.bind_tab_clicks(
+        backend.rt.clone(),
+        backend.artwork.clone(),
+        cmd_tx.clone(),
+        lang_cell.clone(),
     );
+    let replay_page = ReplayPage::new(initial_lang);
+    let ai_dj_page = AiDjPage::new(cmd_tx.clone(), initial_lang);
+    let eq_page = EqualizerPage::new(cmd_tx.clone(), initial_lang);
+    let jam_page = ListenTogetherPage::new(cmd_tx.clone(), initial_lang);
+
+    // Multi-level detail navigation stack (Fix Medium #35)
+    let prev_page_name = Rc::new(RefCell::new("home".to_string()));
+    let detail_stack: Rc<RefCell<Vec<DetailEntry>>> = Rc::new(RefCell::new(Vec::new()));
+    let detail_page = {
+        let ds = detail_stack.clone();
+        let st = stack.clone();
+        let prev = prev_page_name.clone();
+        let tx = cmd_tx.clone();
+        let pt = page_title.clone();
+        let lc = lang_cell.clone();
+        DetailPage::new(
+            move || {
+                let mut v = ds.borrow_mut();
+                if !v.is_empty() {
+                    v.pop();
+                }
+                if let Some(entry) = v.last().cloned() {
+                    match entry {
+                        DetailEntry::AlbumOrPlaylist(id) => {
+                            let _ = tx.send_blocking(UiCommand::OpenAlbumOrPlaylist(id));
+                        }
+                        DetailEntry::Artist(id) => {
+                            let _ = tx.send_blocking(UiCommand::OpenArtist(id));
+                        }
+                    }
+                } else {
+                    let target = prev.borrow().clone();
+                    st.set_visible_child_name(&target);
+                    pt.set_text(title_for_page(&target, lc.get()));
+                }
+            },
+            initial_lang,
+        )
+    };
+
     let lang_setting = backend
         .db
         .get_setting("language")
         .unwrap_or_else(|| "auto".to_string());
+    let win_for_sc = window.clone();
+    let lc_for_sc = lang_cell.clone();
     let settings_page = SettingsPage::new(
         cmd_tx.clone(),
         initial_lang,
         &lang_setting,
+        initial_theme,
+        backend.reduce_animations(),
         backend.minimize_to_tray(),
+        backend.notifications_enabled(),
+        backend.db.get_bool("discord_rpc", false),
+        &backend
+            .db
+            .get_setting("listenbrainz_token")
+            .unwrap_or_default(),
+        &backend.ai_config(),
+        move || show_shortcuts_dialog(&win_for_sc, lc_for_sc.get()),
     );
 
     let available_update: Rc<RefCell<Option<UpdateInfo>>> = Rc::new(RefCell::new(None));
@@ -190,27 +319,34 @@ pub fn build_main_window(
     }
 
     stack.add_named(&home_page.root, Some("home"));
+    stack.add_named(&explore_page.root, Some("explore"));
     stack.add_named(&search_page.root, Some("search"));
+    stack.add_named(&library_page.root, Some("library"));
+    stack.add_named(&replay_page.root, Some("replay"));
+    stack.add_named(&ai_dj_page.root, Some("ai_dj"));
+    stack.add_named(&eq_page.root, Some("equalizer"));
+    stack.add_named(&jam_page.root, Some("jam"));
     stack.add_named(&detail_page.root, Some("detail"));
     stack.add_named(&settings_page.root, Some("settings"));
     stack.set_visible_child_name("home");
     content_col.append(&stack);
 
     split_view.set_content(Some(&content_col));
-    shell_col.append(&split_view);
+    shell_col.append(&toast_overlay);
 
-    // Persistent Bottom Mini Player Bar
+    // --- Floating Frosted Glass Bottom Player Dock ---
     let bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 16);
-    bar.add_css_class("notava-bottom-bar");
-    bar.set_size_request(-1, 74);
+    bar.add_css_class("notava-bottom-dock");
+    bar.set_size_request(-1, 68);
 
     let bar_track_btn = gtk4::Button::new();
     bar_track_btn.add_css_class("flat");
     bar_track_btn.set_tooltip_text(Some(s.expand_player));
     let bar_track_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
-    bar_track_box.set_size_request(260, -1);
+    bar_track_box.set_size_request(250, -1);
     let bar_art = gtk4::Picture::new();
     bar_art.set_content_fit(gtk4::ContentFit::Cover);
+    bar_art.set_can_shrink(true);
     bar_art.set_size_request(48, 48);
     bar_art.add_css_class("notava-art-mini");
     bar_art.set_overflow(gtk4::Overflow::Hidden);
@@ -220,65 +356,90 @@ pub fn build_main_window(
     bar_title.add_css_class("notava-track-title");
     bar_title.set_halign(gtk4::Align::Start);
     bar_title.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    bar_title.set_max_width_chars(24);
+    bar_title.set_max_width_chars(22);
     let bar_artist = gtk4::Label::new(Some(s.pick_a_track));
     bar_artist.add_css_class("notava-track-sub");
     bar_artist.set_halign(gtk4::Align::Start);
     bar_artist.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-    bar_artist.set_max_width_chars(26);
+    bar_artist.set_max_width_chars(24);
     bar_meta.append(&bar_title);
     bar_meta.append(&bar_artist);
     bar_track_box.append(&bar_art);
     bar_track_box.append(&bar_meta);
     bar_track_btn.set_child(Some(&bar_track_box));
 
-    // Center controls + seek bar
+    let bar_like = gtk4::Button::from_icon_name("notava-heart-symbolic");
+    bar_like.add_css_class("flat");
+    bar_like.set_valign(gtk4::Align::Center);
+    let current_song_rc: Rc<RefCell<Option<Song>>> = Rc::new(RefCell::new(None));
+    {
+        let cs = current_song_rc.clone();
+        let tx = cmd_tx.clone();
+        bar_like.connect_clicked(move |_| {
+            if let Some(song) = cs.borrow().clone() {
+                let _ = tx.send_blocking(UiCommand::ToggleLike(song));
+            }
+        });
+    }
+
+    // Center transport & seek
     let center_col = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
     center_col.set_hexpand(true);
     center_col.set_valign(gtk4::Align::Center);
 
     let bar_btns = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     bar_btns.set_halign(gtk4::Align::Center);
-    let bar_shuffle = gtk4::Button::from_icon_name("media-playlist-shuffle-symbolic");
+    bar_btns.set_valign(gtk4::Align::Center);
+    let bar_shuffle = gtk4::Button::from_icon_name("notava-shuffle-symbolic");
     bar_shuffle.add_css_class("flat");
-    let tx = cmd_tx.clone();
-    bar_shuffle.connect_clicked(move |_| {
-        let _ = tx.send_blocking(UiCommand::ToggleShuffle);
-    });
-    let bar_prev = gtk4::Button::from_icon_name("media-skip-backward-symbolic");
+    bar_shuffle.set_valign(gtk4::Align::Center);
+    {
+        let tx = cmd_tx.clone();
+        bar_shuffle.connect_clicked(move |_| {
+            let _ = tx.send_blocking(UiCommand::ToggleShuffle);
+        });
+    }
+    let bar_prev = gtk4::Button::from_icon_name("notava-prev-symbolic");
     bar_prev.add_css_class("flat");
-    let tx = cmd_tx.clone();
-    bar_prev.connect_clicked(move |_| {
-        let _ = tx.send_blocking(UiCommand::Previous);
-    });
-    let bar_play = gtk4::Button::from_icon_name("media-playback-start-symbolic");
+    bar_prev.set_valign(gtk4::Align::Center);
+    {
+        let tx = cmd_tx.clone();
+        bar_prev.connect_clicked(move |_| {
+            let _ = tx.send_blocking(UiCommand::Previous);
+        });
+    }
+    let bar_play = gtk4::Button::from_icon_name("notava-play-symbolic");
     bar_play.add_css_class("notava-play-btn");
-    let tx = cmd_tx.clone();
-    bar_play.connect_clicked(move |_| {
-        let _ = tx.send_blocking(UiCommand::TogglePause);
-    });
-    let bar_next = gtk4::Button::from_icon_name("media-skip-forward-symbolic");
+    bar_play.set_valign(gtk4::Align::Center);
+    {
+        let tx = cmd_tx.clone();
+        bar_play.connect_clicked(move |_| {
+            let _ = tx.send_blocking(UiCommand::TogglePause);
+        });
+    }
+    let bar_next = gtk4::Button::from_icon_name("notava-next-symbolic");
     bar_next.add_css_class("flat");
-    let tx = cmd_tx.clone();
-    bar_next.connect_clicked(move |_| {
-        let _ = tx.send_blocking(UiCommand::Next);
-    });
-    let bar_repeat = gtk4::Button::from_icon_name("media-playlist-repeat-symbolic");
+    bar_next.set_valign(gtk4::Align::Center);
+    {
+        let tx = cmd_tx.clone();
+        bar_next.connect_clicked(move |_| {
+            let _ = tx.send_blocking(UiCommand::Next);
+        });
+    }
+    let bar_repeat = gtk4::Button::from_icon_name("notava-repeat-symbolic");
     bar_repeat.add_css_class("flat");
-    let tx = cmd_tx.clone();
-    bar_repeat.connect_clicked(move |_| {
-        let _ = tx.send_blocking(UiCommand::CycleRepeat);
-    });
-    let bar_spinner = gtk4::Spinner::new();
-    bar_spinner.set_visible(false);
-
+    bar_repeat.set_valign(gtk4::Align::Center);
+    {
+        let tx = cmd_tx.clone();
+        bar_repeat.connect_clicked(move |_| {
+            let _ = tx.send_blocking(UiCommand::CycleRepeat);
+        });
+    }
     bar_btns.append(&bar_shuffle);
     bar_btns.append(&bar_prev);
     bar_btns.append(&bar_play);
     bar_btns.append(&bar_next);
     bar_btns.append(&bar_repeat);
-    bar_btns.append(&bar_spinner);
-    center_col.append(&bar_btns);
 
     let bar_seek_row = gtk4::Box::new(gtk4::Orientation::Horizontal, 8);
     let bar_elapsed = gtk4::Label::new(Some("0:00"));
@@ -287,344 +448,440 @@ pub fn build_main_window(
     bar_seek.set_draw_value(false);
     bar_seek.set_hexpand(true);
     let bar_seeking = Rc::new(Cell::new(false));
-    let bar_sk_click = gtk4::GestureClick::new();
-    let f = bar_seeking.clone();
-    bar_sk_click.connect_pressed(move |_, _, _, _| f.set(true));
-    let f = bar_seeking.clone();
-    let sc_c = bar_seek.clone();
-    let tx = cmd_tx.clone();
-    bar_sk_click.connect_released(move |_, _, _, _| {
-        f.set(false);
-        let _ = tx.send_blocking(UiCommand::SeekAbsolute(sc_c.value()));
-    });
-    bar_seek.add_controller(bar_sk_click);
-    let bar_dur = gtk4::Label::new(Some("0:00"));
-    bar_dur.add_css_class("notava-time-label");
+    let sk = gtk4::GestureClick::new();
+    {
+        let sf = bar_seeking.clone();
+        sk.connect_pressed(move |_, _, _, _| sf.set(true));
+        let sf = bar_seeking.clone();
+        sk.connect_cancel(move |_, _| sf.set(false));
+        let sf = bar_seeking.clone();
+        sk.connect_stopped(move |_| sf.set(false));
+        let sf = bar_seeking.clone();
+        let sc = bar_seek.clone();
+        let tx = cmd_tx.clone();
+        sk.connect_released(move |_, _, _, _| {
+            sf.set(false);
+            let _ = tx.send_blocking(UiCommand::SeekAbsolute(sc.value()));
+        });
+    }
+    bar_seek.add_controller(sk);
+    {
+        let sf = bar_seeking.clone();
+        let tx = cmd_tx.clone();
+        bar_seek.connect_change_value(move |_, _, val| {
+            if !sf.get() {
+                let _ = tx.send_blocking(UiCommand::SeekAbsolute(val));
+            }
+            glib::Propagation::Proceed
+        });
+    }
+    let bar_duration = gtk4::Label::new(Some("0:00"));
+    bar_duration.add_css_class("notava-time-label");
     bar_seek_row.append(&bar_elapsed);
     bar_seek_row.append(&bar_seek);
-    bar_seek_row.append(&bar_dur);
+    bar_seek_row.append(&bar_duration);
+
+    center_col.append(&bar_btns);
     center_col.append(&bar_seek_row);
 
-    // Right quick-action buttons
-    let bar_right = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-    bar_right.set_valign(gtk4::Align::Center);
-    let btn_lyrics = gtk4::Button::from_icon_name("format-justify-left-symbolic");
-    btn_lyrics.add_css_class("flat");
-    btn_lyrics.set_tooltip_text(Some(s.tab_lyrics));
-    let btn_related = gtk4::Button::from_icon_name("find-location-symbolic");
-    btn_related.add_css_class("flat");
-    btn_related.set_tooltip_text(Some(s.you_might_also_like));
-    let btn_queue = gtk4::Button::from_icon_name("view-list-symbolic");
-    btn_queue.add_css_class("flat");
-    btn_queue.set_tooltip_text(Some(s.tab_queue));
-    let btn_mini = gtk4::Button::from_icon_name("view-restore-symbolic");
-    btn_mini.add_css_class("flat");
-    btn_mini.set_tooltip_text(Some(s.mini_player));
-    let tx = cmd_tx.clone();
-    btn_mini.connect_clicked(move |_| {
-        let _ = tx.send_blocking(UiCommand::ToggleMiniWindow);
-    });
-
-    bar_right.append(&btn_lyrics);
-    bar_right.append(&btn_related);
-    bar_right.append(&btn_queue);
-    bar_right.append(&btn_mini);
+    // Right actions
+    let right_col = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
+    right_col.set_valign(gtk4::Align::Center);
+    let bar_lyrics_btn = gtk4::Button::from_icon_name("notava-lyrics-symbolic");
+    bar_lyrics_btn.add_css_class("flat");
+    bar_lyrics_btn.set_tooltip_text(Some(s.tab_lyrics));
+    let bar_queue_btn = gtk4::Button::from_icon_name("notava-queue-symbolic");
+    bar_queue_btn.add_css_class("flat");
+    bar_queue_btn.set_tooltip_text(Some(s.tab_queue));
+    let bar_mini_btn = gtk4::Button::from_icon_name("notava-mini-symbolic");
+    bar_mini_btn.add_css_class("flat");
+    bar_mini_btn.set_tooltip_text(Some(s.mini_player));
+    {
+        let tx = cmd_tx.clone();
+        bar_mini_btn.connect_clicked(move |_| {
+            let _ = tx.send_blocking(UiCommand::ToggleMiniWindow);
+        });
+    }
+    let bar_vol_icon = gtk4::Image::from_icon_name("notava-volume-symbolic");
+    let bar_vol = gtk4::Scale::with_range(gtk4::Orientation::Horizontal, 0.0, 100.0, 1.0);
+    bar_vol.set_draw_value(false);
+    bar_vol.set_size_request(86, -1);
+    bar_vol.set_value(backend.mpv.snapshot().volume);
+    let suppress_bar_vol = Rc::new(Cell::new(false));
+    {
+        let sup = suppress_bar_vol.clone();
+        let tx = cmd_tx.clone();
+        bar_vol.connect_value_changed(move |sc| {
+            if !sup.get() {
+                let _ = tx.send_blocking(UiCommand::SetVolume(sc.value()));
+            }
+        });
+    }
+    right_col.append(&bar_lyrics_btn);
+    right_col.append(&bar_queue_btn);
+    right_col.append(&bar_mini_btn);
+    right_col.append(&bar_vol_icon);
+    right_col.append(&bar_vol);
 
     bar.append(&bar_track_btn);
+    bar.append(&bar_like);
     bar.append(&center_col);
-    bar.append(&bar_right);
+    bar.append(&right_col);
     shell_col.append(&bar);
 
     root_overlay.set_child(Some(&shell_col));
 
-    // Full-screen blurred player overlay
-    let ov_root_slot: Rc<RefCell<Option<gtk4::Overlay>>> = Rc::new(RefCell::new(None));
-    let ov_slot_c = ov_root_slot.clone();
+    let player_overlay_slot: Rc<RefCell<Option<PlayerOverlay>>> = Rc::new(RefCell::new(None));
+    let slot_for_close = player_overlay_slot.clone();
     let player_overlay = PlayerOverlay::new(
         cmd_tx.clone(),
         move || {
-            if let Some(ref ov_root) = *ov_slot_c.borrow() {
-                ov_root.set_visible(false);
+            if let Some(p) = slot_for_close.borrow().as_ref() {
+                p.root.set_visible(false);
             }
         },
         initial_lang,
     );
-    *ov_root_slot.borrow_mut() = Some(player_overlay.root.clone());
+    player_overlay.set_reduce_animations(backend.reduce_animations());
+    *player_overlay_slot.borrow_mut() = Some(player_overlay.clone());
     root_overlay.add_overlay(&player_overlay.root);
 
-    // Compact Mini Window
-    let mini_window = MiniWindow::new(app, cmd_tx.clone(), initial_lang);
+    window.set_content(Some(&root_overlay));
 
-    // Wire overlay open buttons
-    let ov = player_overlay.clone();
-    let tx = cmd_tx.clone();
-    bar_track_btn.connect_clicked(move |_| ov.show(PlayerPane::Related, &tx));
-    let ov = player_overlay.clone();
-    let tx = cmd_tx.clone();
-    btn_lyrics.connect_clicked(move |_| ov.show(PlayerPane::Lyrics, &tx));
-    let ov = player_overlay.clone();
-    let tx = cmd_tx.clone();
-    btn_related.connect_clicked(move |_| ov.show(PlayerPane::Related, &tx));
-    let ov = player_overlay.clone();
-    let tx = cmd_tx.clone();
-    btn_queue.connect_clicked(move |_| ov.show(PlayerPane::Queue, &tx));
+    // Wire expand triggers
+    {
+        let po = player_overlay.clone();
+        bar_track_btn.connect_clicked(move |_| po.root.set_visible(true));
+    }
+    {
+        let po = player_overlay.clone();
+        bar_lyrics_btn.connect_clicked(move |_| {
+            po.root.set_visible(true);
+            po.show_pane(PlayerPane::Lyrics);
+        });
+    }
+    {
+        let po = player_overlay.clone();
+        bar_queue_btn.connect_clicked(move |_| {
+            po.root.set_visible(true);
+            po.show_pane(PlayerPane::Queue);
+        });
+    }
+    {
+        let nl = nav_list.clone();
+        let rs = row_settings.clone();
+        acct_btn.connect_clicked(move |_| {
+            nl.select_row(Some(&rs));
+        });
+    }
 
-    // Wire sidebar navigation
-    let st_c = stack.clone();
-    let prev_c = prev_page_name.clone();
-    let pt_c = page_title.clone();
-    let sp_c = search_page.clone();
-    let lc = lang_cell.clone();
-    nav_list.connect_row_selected(move |_, row| {
-        let Some(row) = row else {
-            return;
-        };
-        let st = strings(lc.get());
-        match row.index() {
-            0 => {
-                *prev_c.borrow_mut() = "home".into();
-                st_c.set_visible_child_name("home");
-                pt_c.set_text(st.nav_home);
-            }
-            1 => {
-                *prev_c.borrow_mut() = "search".into();
-                st_c.set_visible_child_name("search");
-                pt_c.set_text(st.nav_search);
-                sp_c.focus();
-            }
-            4 => {
-                *prev_c.borrow_mut() = "settings".into();
-                st_c.set_visible_child_name("settings");
-                pt_c.set_text(st.nav_settings);
-            }
-            _ => {}
-        }
-    });
+    // Sidebar navigation
+    {
+        let st = stack.clone();
+        let pt = page_title.clone();
+        let lc = lang_cell.clone();
+        let po = player_overlay.clone();
+        let prev = prev_page_name.clone();
+        let ds = detail_stack.clone();
+        let tx = cmd_tx.clone();
+        nav_list.connect_row_selected(move |_, opt_row| {
+            let Some(row) = opt_row else {
+                return;
+            };
+            po.root.set_visible(false);
+            ds.borrow_mut().clear();
+            let s = strings(lc.get());
+            let (name, title) = match row.index() {
+                0 => ("home", s.nav_home),
+                1 => {
+                    let _ = tx.send_blocking(UiCommand::LoadExplore);
+                    ("explore", s.nav_explore)
+                }
+                2 => ("search", s.nav_search),
+                3 => {
+                    let _ = tx.send_blocking(UiCommand::LoadLibrary);
+                    ("library", s.nav_library)
+                }
+                4 => {
+                    let _ = tx.send_blocking(UiCommand::LoadReplay);
+                    ("replay", s.nav_replay)
+                }
+                5 => ("ai_dj", s.nav_ai_dj),
+                6 => ("equalizer", s.nav_equalizer),
+                7 => ("jam", s.nav_listen_together),
+                _ => ("settings", s.nav_settings),
+            };
+            *prev.borrow_mut() = name.to_string();
+            st.set_visible_child_name(name);
+            pt.set_text(title);
+        });
+    }
 
-    // Global keyboard shortcuts
+    // Keyboard shortcuts (Fix Medium #32: handles Caps Lock uppercase keysyms too!)
     let key_ctrl = gtk4::EventControllerKey::new();
-    let tx = cmd_tx.clone();
-    let ov = player_overlay.clone();
-    let win_for_key = window.clone();
-    let nav_for_key = nav_list.clone();
-    let row_search_c = row_search.clone();
-    let sp_for_key = search_page.clone();
-    let backend_for_vol = backend.clone();
-    key_ctrl.connect_key_pressed(move |_, key, _code, mods| {
-        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
-        let shift = mods.contains(gdk::ModifierType::SHIFT_MASK);
-        let focus_is_text = gtk4::prelude::GtkWindowExt::focus(&win_for_key)
-            .map(|w| w.is::<gtk4::Text>() || w.is::<gtk4::SearchEntry>() || w.is::<gtk4::Entry>())
-            .unwrap_or(false);
+    {
+        let po = player_overlay.clone();
+        let st = stack.clone();
+        let nl = nav_list.clone();
+        let rs = row_search.clone();
+        let se = search_page.entry.clone();
+        let tx = cmd_tx.clone();
+        let bar_vol = bar_vol.clone();
+        key_ctrl.connect_key_pressed(move |_, key, _code, mods| {
+            let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+            let typing = se.has_focus();
 
-        if key == gdk::Key::Escape && ov.is_visible() {
-            ov.hide();
-            return glib::Propagation::Stop;
-        }
-        if ctrl && key == gdk::Key::f {
-            nav_for_key.select_row(Some(&row_search_c));
-            sp_for_key.focus();
-            return glib::Propagation::Stop;
-        }
-        if ctrl && key == gdk::Key::l {
-            ov.show(PlayerPane::Lyrics, &tx);
-            return glib::Propagation::Stop;
-        }
-        if ctrl && key == gdk::Key::r {
-            ov.show(PlayerPane::Related, &tx);
-            return glib::Propagation::Stop;
-        }
-        if ctrl && key == gdk::Key::m {
-            let _ = tx.send_blocking(UiCommand::ToggleMiniWindow);
-            return glib::Propagation::Stop;
-        }
-        if !focus_is_text {
+            if key == gdk::Key::Escape && po.root.is_visible() {
+                po.root.set_visible(false);
+                return glib::Propagation::Stop;
+            }
+            if ctrl && matches!(key, gdk::Key::f | gdk::Key::F) {
+                po.root.set_visible(false);
+                nl.select_row(Some(&rs));
+                st.set_visible_child_name("search");
+                se.grab_focus();
+                return glib::Propagation::Stop;
+            }
+            if ctrl && matches!(key, gdk::Key::l | gdk::Key::L) {
+                po.root.set_visible(true);
+                po.show_pane(PlayerPane::Lyrics);
+                return glib::Propagation::Stop;
+            }
+            if ctrl && matches!(key, gdk::Key::r | gdk::Key::R) {
+                po.root.set_visible(true);
+                po.show_pane(PlayerPane::Related);
+                return glib::Propagation::Stop;
+            }
+            if ctrl && matches!(key, gdk::Key::m | gdk::Key::M) {
+                let _ = tx.send_blocking(UiCommand::ToggleMiniWindow);
+                return glib::Propagation::Stop;
+            }
+            if typing {
+                return glib::Propagation::Proceed;
+            }
             match key {
                 gdk::Key::space => {
                     let _ = tx.send_blocking(UiCommand::TogglePause);
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
-                gdk::Key::Left if shift => {
+                gdk::Key::Left if ctrl => {
                     let _ = tx.send_blocking(UiCommand::Previous);
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
-                gdk::Key::Right if shift => {
+                gdk::Key::Right if ctrl => {
                     let _ = tx.send_blocking(UiCommand::Next);
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
                 gdk::Key::Left => {
                     let _ = tx.send_blocking(UiCommand::SeekRelative(-5.0));
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
                 gdk::Key::Right => {
                     let _ = tx.send_blocking(UiCommand::SeekRelative(5.0));
-                    return glib::Propagation::Stop;
+                    glib::Propagation::Stop
                 }
                 gdk::Key::Up => {
-                    let vol = backend_for_vol.mpv.snapshot().volume + 5.0;
-                    let _ = tx.send_blocking(UiCommand::SetVolume(vol));
-                    return glib::Propagation::Stop;
+                    let _ =
+                        tx.send_blocking(UiCommand::SetVolume((bar_vol.value() + 5.0).min(100.0)));
+                    glib::Propagation::Stop
                 }
                 gdk::Key::Down => {
-                    let vol = backend_for_vol.mpv.snapshot().volume - 5.0;
-                    let _ = tx.send_blocking(UiCommand::SetVolume(vol));
-                    return glib::Propagation::Stop;
+                    let _ =
+                        tx.send_blocking(UiCommand::SetVolume((bar_vol.value() - 5.0).max(0.0)));
+                    glib::Propagation::Stop
                 }
-                _ => {}
+                _ => glib::Propagation::Proceed,
             }
-        }
-        glib::Propagation::Proceed
-    });
+        });
+    }
     window.add_controller(key_ctrl);
 
-    // Close-to-tray behavior
+    // Close-to-tray behavior with real window_visible tracking (Fix Medium #27)
     let minimize_flag = Rc::new(Cell::new(backend.minimize_to_tray()));
-    let min_c = minimize_flag.clone();
-    let backend_close = backend.clone();
-    let win_close = window.clone();
-    let quitting = Rc::new(Cell::new(false));
-    let quit_flag = quitting.clone();
-    let tx_close = cmd_tx.clone();
-    window.connect_close_request(move |_| {
-        if !quit_flag.get() && min_c.get() && backend_close.tray.is_active() {
-            win_close.set_visible(false);
-            let title = backend_close
-                .queue
-                .lock()
-                .ok()
-                .and_then(|q| {
-                    q.current_track()
-                        .map(|t| format!("{} — {}", t.title, t.artist))
-                })
-                .unwrap_or_else(|| "Notava".into());
-            backend_close.tray.update_state(
-                &backend_close.rt,
-                backend_close.mpv.snapshot().playing,
-                false,
-                title,
-            );
-            glib::Propagation::Stop
-        } else {
-            let _ = tx_close.send_blocking(UiCommand::Quit);
-            glib::Propagation::Proceed
-        }
-    });
+    {
+        let min_c = minimize_flag.clone();
+        let tray_c = backend.tray.clone();
+        let tx = cmd_tx.clone();
+        window.connect_close_request(move |win| {
+            if min_c.get() && tray_c.is_active() {
+                win.set_visible(false);
+                let _ = tx.send_blocking(UiCommand::SetWindowVisible(false));
+                glib::Propagation::Stop
+            } else {
+                let _ = tx.send_blocking(UiCommand::Quit);
+                glib::Propagation::Proceed
+            }
+        });
+    }
 
-    // Main GTK4 UI event loop consuming UiEvent from backend
-    window.set_content(Some(&toast_overlay));
-    let app_c = app.clone();
+    // Event loop on GTK4 main thread
+    let app_weak = app.downgrade();
     let win_c = window.clone();
-    let mini_c = mini_window.clone();
-    let ov_c = player_overlay.clone();
-    let home_c = home_page.clone();
-    let search_c = search_page.clone();
-    let detail_c = detail_page.clone();
-    let settings_c = settings_page.clone();
-    let stack_c = stack.clone();
-    let tx_c = cmd_tx.clone();
-    let b_c = backend.clone();
-    let toast_c = toast_overlay.clone();
-    let last_snap = Rc::new(RefCell::new(PlaybackSnapshot::default()));
-    let bar_art_c = bar_art.clone();
-    let bar_title_c = bar_title.clone();
-    let bar_artist_c = bar_artist.clone();
-    let bar_play_c = bar_play.clone();
-    let bar_shuffle_c = bar_shuffle.clone();
-    let bar_repeat_c = bar_repeat.clone();
-    let bar_spinner_c = bar_spinner.clone();
-    let bar_seek_c = bar_seek.clone();
-    let bar_elapsed_c = bar_elapsed.clone();
-    let bar_dur_c = bar_dur.clone();
-    let bar_seeking_c = bar_seeking.clone();
-    let ytdlp_banner_c = ytdlp_banner.clone();
-    let ytdlp_lbl_c = ytdlp_banner_lbl.clone();
-    let update_banner_c = update_banner.clone();
-    let avail_update_c = available_update.clone();
+    let mini_c = mini.clone();
+    let po_c = player_overlay.clone();
+    let rt_c = backend.rt.clone();
+    let art_c = backend.artwork.clone();
+    let tx_ev = cmd_tx.clone();
 
     glib::spawn_future_local(async move {
         while let Ok(ev) = event_rx.recv().await {
-            let cur_lang = lang_cell.get();
-            let st = strings(cur_lang);
+            let lang = lang_cell.get();
             match ev {
-                UiEvent::HomeLoading => home_c.set_loading(cur_lang),
+                UiEvent::HomeLoading => home_page.set_loading(lang),
                 UiEvent::HomeLoaded {
                     feed,
                     active_params,
                 } => {
-                    home_c.render_feed(
+                    home_page.render_feed(
                         &feed,
-                        &b_c.rt,
-                        &b_c.artwork,
-                        &tx_c,
-                        cur_lang,
+                        &rt_c,
+                        &art_c,
+                        &tx_ev,
+                        lang,
                         active_params.as_deref(),
                     );
+                    stack.set_visible_child_name("home");
                 }
-                UiEvent::HomeFailed(err) => {
-                    tracing::warn!("Home load error: {err}");
-                    home_c.set_error(cur_lang);
+                UiEvent::HomeFailed(_) => home_page.set_error(lang),
+                UiEvent::ExploreLoaded { feed, moods } => {
+                    explore_page.render(&feed, &moods, &rt_c, &art_c, &tx_ev, lang);
                 }
-                UiEvent::SearchLoading => search_c.set_loading(),
-                UiEvent::SearchLoaded {
-                    query,
-                    filter,
-                    hits,
-                } => {
-                    tracing::debug!("Search '{query}' ({filter:?}) returned {} hits", hits.len());
-                    search_c.render_hits(&hits, &b_c.rt, &b_c.artwork, &tx_c, cur_lang);
+                UiEvent::LibraryLoaded(snap) => {
+                    library_page.render(snap, &rt_c, &art_c, &tx_ev, lang);
                 }
-                UiEvent::SearchFailed(err) => {
-                    tracing::warn!("Search error: {err}");
-                    search_c.set_error(cur_lang);
+                UiEvent::ReplayLoaded(stats) => {
+                    replay_page.render(&stats, &rt_c, &art_c, &tx_ev, lang);
                 }
-                UiEvent::SuggestionsLoaded(sug) => search_c.render_suggestions(&sug, &tx_c),
+                UiEvent::SearchLoading => search_page.set_loading(),
+                UiEvent::SearchLoaded { hits, recent, .. } => {
+                    search_page.render_results(&hits, &rt_c, &art_c, lang);
+                    search_page.set_recent_searches(recent, lang);
+                }
+                UiEvent::RecentSearchesUpdated(recent) => {
+                    search_page.set_recent_searches(recent, lang);
+                }
+                UiEvent::SearchFailed(_) => search_page.set_error(lang),
+                UiEvent::SuggestionsLoaded(sug) => search_page.render_suggestions(&sug),
                 UiEvent::DetailLoading => {
-                    ov_c.hide();
-                    stack_c.set_visible_child_name("detail");
-                    detail_c.set_loading();
+                    po_c.root.set_visible(false);
+                    stack.set_visible_child_name("detail");
+                    detail_page.set_loading();
                 }
-                UiEvent::AlbumOrPlaylistLoaded(page) => {
-                    detail_c.render_album_or_playlist(
-                        &page,
-                        &b_c.rt,
-                        &b_c.artwork,
-                        &tx_c,
-                        cur_lang,
-                    );
+                UiEvent::AlbumOrPlaylistLoaded(page) | UiEvent::AlbumOrPlaylistAppended(page) => {
+                    let entry = DetailEntry::AlbumOrPlaylist(page.browse_id.clone());
+                    let mut ds = detail_stack.borrow_mut();
+                    if ds.last().map(|e| format!("{e:?}")) != Some(format!("{entry:?}")) {
+                        ds.push(entry);
+                    }
+                    page_title.set_text(&page.title);
+                    detail_page.render_album_or_playlist(&page, &rt_c, &art_c, &tx_ev, lang);
+                    stack.set_visible_child_name("detail");
                 }
                 UiEvent::ArtistLoaded(page) => {
-                    detail_c.render_artist(&page, &b_c.rt, &b_c.artwork, &tx_c, cur_lang);
+                    let entry = DetailEntry::Artist(page.browse_id.clone());
+                    let mut ds = detail_stack.borrow_mut();
+                    if ds.last().map(|e| format!("{e:?}")) != Some(format!("{entry:?}")) {
+                        ds.push(entry);
+                    }
+                    page_title.set_text(&page.name);
+                    detail_page.render_artist(&page, &rt_c, &art_c, &tx_ev, lang);
+                    stack.set_visible_child_name("detail");
                 }
-                UiEvent::DetailFailed(err) => detail_c.set_error(&err),
+                UiEvent::ArtistAiReportLoaded(report) => {
+                    detail_page.render_artist_ai_report(&report);
+                }
+                UiEvent::SongAiReportLoaded(report) => {
+                    po_c.render_song_ai_report(&report, lang);
+                }
+                UiEvent::AiDjLoading => ai_dj_page.set_loading(lang),
+                UiEvent::AiDjLoaded { plan, songs } => {
+                    ai_dj_page.render_result(&plan, &songs, &rt_c, &art_c, &tx_ev, lang);
+                }
+                UiEvent::OpenAiDjWithSeed(song) => {
+                    po_c.root.set_visible(false);
+                    nav_list.select_row(Some(&row_dj));
+                    let _ = tx_ev.send_blocking(UiCommand::RunAiDj {
+                        prompt: format!("{} {}", song.artist, song.title),
+                        seed: Some(song),
+                    });
+                }
+                UiEvent::OpenEqualizer => {
+                    po_c.root.set_visible(false);
+                    nav_list.select_row(Some(&row_eq));
+                }
+                UiEvent::AiStatus(msg) => settings_page.set_ai_status(&msg),
+                UiEvent::AccountChanged { profile, signed_in } => {
+                    signed_in_cell.set(signed_in);
+                    settings_page.set_account(profile.as_ref(), signed_in, lang);
+                    let lbl = if signed_in {
+                        profile
+                            .as_ref()
+                            .map(|p| p.name.as_str())
+                            .unwrap_or("YouTube Music")
+                    } else {
+                        strings(lang).sidebar_sign_in
+                    };
+                    acct_lbl.set_text(lbl);
+                }
+                UiEvent::LikeStatusChanged { video_id, liked } => {
+                    let is_cur = current_song_rc
+                        .borrow()
+                        .as_ref()
+                        .map(|s| s.video_id == video_id)
+                        .unwrap_or(false);
+                    if is_cur {
+                        po_c.set_liked(liked, lang);
+                        bar_like.set_icon_name(if liked {
+                            "notava-heart-filled-symbolic"
+                        } else {
+                            "notava-heart-symbolic"
+                        });
+                        if liked {
+                            bar_like.add_css_class("notava-liked-btn");
+                        } else {
+                            bar_like.remove_css_class("notava-liked-btn");
+                        }
+                    }
+                }
+                UiEvent::JamConnected {
+                    code,
+                    invite_link,
+                    is_host,
+                } => jam_page.set_connected(&code, &invite_link, is_host),
+                UiEvent::JamMembers(m) => jam_page.set_members(&m, lang),
+                UiEvent::JamDisconnected => jam_page.set_disconnected(),
+                UiEvent::DetailFailed(msg) => detail_page.set_error(&msg),
                 UiEvent::TrackChanged {
                     song,
                     queue,
                     current_index,
+                    liked,
                 } => {
-                    if let Some(ref track) = song {
-                        bar_title_c.set_text(&track.title);
-                        bar_artist_c.set_text(&track.artist);
-                        load_picture(
-                            &b_c.rt,
-                            &b_c.artwork,
-                            &bar_art_c,
-                            track.thumbnail_url.clone(),
-                        );
+                    *current_song_rc.borrow_mut() = song.clone();
+                    let s = strings(lang);
+                    if let Some(ref tr) = song {
+                        bar_title.set_text(&tr.title);
+                        bar_artist.set_text(&tr.artist);
+                        load_picture(&rt_c, &art_c, &bar_art, tr.high_res_thumbnail());
                     } else {
-                        bar_title_c.set_text(st.nothing_playing);
-                        bar_artist_c.set_text(st.pick_a_track);
-                        load_picture(&b_c.rt, &b_c.artwork, &bar_art_c, None);
+                        bar_title.set_text(s.nothing_playing);
+                        bar_artist.set_text(s.pick_a_track);
+                        load_picture(&rt_c, &art_c, &bar_art, None);
                     }
-                    ov_c.update_track(song.as_ref(), &b_c.rt, &b_c.artwork, &tx_c, cur_lang);
-                    ov_c.render_queue(
-                        &queue,
-                        current_index,
-                        &b_c.rt,
-                        &b_c.artwork,
-                        &tx_c,
-                        cur_lang,
-                    );
-                    mini_c.update_track(song.as_ref(), &b_c.rt, &b_c.artwork, cur_lang);
+                    bar_like.set_icon_name(if liked {
+                        "notava-heart-filled-symbolic"
+                    } else {
+                        "notava-heart-symbolic"
+                    });
+                    if liked {
+                        bar_like.add_css_class("notava-liked-btn");
+                    } else {
+                        bar_like.remove_css_class("notava-liked-btn");
+                    }
+                    po_c.set_liked(liked, lang);
+                    po_c.update_track(song.as_ref(), &rt_c, &art_c, lang);
+                    po_c.render_queue(&queue, current_index, &rt_c, &art_c, lang);
+                    mini_c.update_track(song.as_ref(), &rt_c, &art_c, lang);
                 }
                 UiEvent::QueueUpdated {
                     queue,
@@ -632,283 +889,299 @@ pub fn build_main_window(
                     shuffle,
                     repeat,
                 } => {
-                    ov_c.render_queue(
-                        &queue,
-                        current_index,
-                        &b_c.rt,
-                        &b_c.artwork,
-                        &tx_c,
-                        cur_lang,
-                    );
-                    ov_c.update_modes(shuffle, repeat);
+                    po_c.render_queue(&queue, current_index, &rt_c, &art_c, lang);
+                    po_c.update_modes(shuffle, repeat);
                     if shuffle {
-                        bar_shuffle_c.add_css_class("notava-icon-active");
+                        bar_shuffle.add_css_class("notava-toggle-active");
                     } else {
-                        bar_shuffle_c.remove_css_class("notava-icon-active");
+                        bar_shuffle.remove_css_class("notava-toggle-active");
                     }
                     match repeat {
                         RepeatMode::Off => {
-                            bar_repeat_c.set_icon_name("media-playlist-repeat-symbolic");
-                            bar_repeat_c.remove_css_class("notava-icon-active");
+                            bar_repeat.remove_css_class("notava-toggle-active");
+                            bar_repeat.set_icon_name("notava-repeat-symbolic");
                         }
                         RepeatMode::All => {
-                            bar_repeat_c.set_icon_name("media-playlist-repeat-symbolic");
-                            bar_repeat_c.add_css_class("notava-icon-active");
+                            bar_repeat.add_css_class("notava-toggle-active");
+                            bar_repeat.set_icon_name("notava-repeat-symbolic");
                         }
                         RepeatMode::One => {
-                            bar_repeat_c.set_icon_name("media-playlist-repeat-song-symbolic");
-                            bar_repeat_c.add_css_class("notava-icon-active");
+                            bar_repeat.add_css_class("notava-toggle-active");
+                            bar_repeat.set_icon_name("notava-repeat-one-symbolic");
                         }
                     }
                 }
                 UiEvent::PlaybackUpdated(snap) => {
-                    *last_snap.borrow_mut() = snap.clone();
-                    bar_play_c.set_icon_name(if snap.playing {
-                        "media-playback-pause-symbolic"
+                    bar_play.set_icon_name(if snap.playing {
+                        "notava-pause-symbolic"
                     } else {
-                        "media-playback-start-symbolic"
+                        "notava-play-symbolic"
                     });
-                    if !bar_seeking_c.get() {
-                        let max = snap.duration_secs.max(1.0);
-                        bar_seek_c.set_range(0.0, max);
-                        bar_seek_c.set_value(snap.position_secs.clamp(0.0, max));
-                        bar_elapsed_c.set_text(&format_time(snap.position_secs));
-                        bar_dur_c.set_text(&format_time(snap.duration_secs));
+                    if !bar_seeking.get() && snap.duration_secs > 0.0 {
+                        bar_seek.set_range(0.0, snap.duration_secs);
+                        bar_seek.set_value(snap.position_secs.min(snap.duration_secs));
                     }
-                    ov_c.update_snapshot(&snap);
+                    bar_elapsed.set_text(&format_time(snap.position_secs));
+                    bar_duration.set_text(&format_time(snap.duration_secs));
+                    suppress_bar_vol.set(true);
+                    bar_vol.set_value(snap.volume);
+                    suppress_bar_vol.set(false);
+                    po_c.update_snapshot(&snap);
                     mini_c.update_snapshot(&snap);
                 }
                 UiEvent::StreamLoading(loading) => {
-                    bar_spinner_c.set_visible(loading);
                     if loading {
-                        bar_spinner_c.start();
-                    } else {
-                        bar_spinner_c.stop();
+                        bar_artist.set_text(strings(lang).loading_stream);
+                    } else if let Some(ref tr) = *current_song_rc.borrow() {
+                        bar_artist.set_text(&tr.artist);
                     }
                 }
                 UiEvent::StreamError(msg) => {
-                    toast_c.add_toast(adw::Toast::new(&msg));
+                    if msg.contains("yt-dlp") {
+                        ytdlp_banner.set_visible(true);
+                    }
+                    let toast = adw::Toast::new(&msg);
+                    toast.set_timeout(5);
+                    toast_overlay.add_toast(toast);
                 }
                 UiEvent::YtDlpStatus(status) => {
-                    ytdlp_banner_c.set_visible(status.is_err());
-                    settings_c.set_ytdlp_status(status, cur_lang);
+                    ytdlp_banner.set_visible(status.is_err());
+                    settings_page.set_ytdlp_status(&status, lang);
                 }
-                UiEvent::UpdateChecking => {
-                    settings_c.set_update_checking(cur_lang);
-                }
+                UiEvent::UpdateChecking => settings_page.set_update_checking(lang),
                 UiEvent::UpdateAvailable(info) => {
-                    update_banner_c
-                        .set_title(&format!("{} v{}", st.update_available_prefix, info.version));
-                    update_banner_c.set_button_label(Some(st.update_btn));
-                    update_banner_c.set_revealed(true);
-                    *avail_update_c.borrow_mut() = Some(info.clone());
-                    settings_c.set_update_available(info, cur_lang);
+                    let s = strings(lang);
+                    *available_update.borrow_mut() = Some(info.clone());
+                    update_banner
+                        .set_title(&format!("{} v{}", s.update_available_prefix, info.version));
+                    update_banner.set_button_label(Some(s.update_btn));
+                    update_banner.set_revealed(true);
+                    settings_page.set_update_available(info, lang);
                 }
                 UiEvent::UpdateUpToDate { manual } => {
-                    update_banner_c.set_revealed(false);
-                    *avail_update_c.borrow_mut() = None;
-                    settings_c.set_update_up_to_date(cur_lang);
+                    *available_update.borrow_mut() = None;
+                    update_banner.set_revealed(false);
+                    settings_page.set_update_up_to_date(lang);
                     if manual {
-                        toast_c.add_toast(adw::Toast::new(st.update_up_to_date));
+                        toast_overlay.add_toast(adw::Toast::new(strings(lang).update_up_to_date));
                     }
                 }
-                UiEvent::UpdateProgress(msg) => {
-                    settings_c.set_update_busy(&msg);
-                    toast_c.add_toast(adw::Toast::new(&msg));
-                }
-                UiEvent::UpdateInstalled(version) => {
-                    update_banner_c.set_revealed(false);
-                    settings_c.set_update_idle(
-                        &format!("v{version} — {}", st.update_ready_title),
-                        cur_lang,
-                    );
-                    show_update_ready_dialog(&win_c, &version, &tx_c, cur_lang);
+                UiEvent::UpdateProgress(msg) => settings_page.set_update_progress(&msg),
+                UiEvent::UpdateInstalled(ver) => {
+                    update_banner.set_revealed(false);
+                    show_restart_dialog(&win_c, &ver, &tx_ev, lang);
                 }
                 UiEvent::UpdateFailed {
                     message,
                     fallback_cmd,
                     release_url,
                 } => {
-                    settings_c.set_update_idle(
-                        &format!("{} {message}", st.update_failed_prefix),
-                        cur_lang,
-                    );
+                    settings_page.set_update_failed(&message, lang);
                     show_update_failed_dialog(
                         &win_c,
-                        &toast_c,
+                        &toast_overlay,
                         &message,
                         fallback_cmd.as_deref(),
                         &release_url,
-                        cur_lang,
+                        lang,
                     );
                 }
-                UiEvent::RelatedLoading(vid) => ov_c.set_related_loading(&vid, cur_lang),
+                UiEvent::RelatedLoading(_) => po_c.set_related_loading(lang),
                 UiEvent::RelatedLoaded { video_id, songs } => {
-                    ov_c.render_related(&video_id, &songs, &b_c.rt, &b_c.artwork, &tx_c, cur_lang);
+                    po_c.render_related(&video_id, &songs, &rt_c, &art_c, lang);
                 }
-                UiEvent::RelatedFailed { video_id, error } => {
-                    tracing::warn!("Related tracks error for {video_id}: {error}");
-                    ov_c.set_related_error(&video_id, cur_lang, &tx_c);
+                UiEvent::RelatedFailed { error, .. } => po_c.set_related_error(&error, lang),
+                UiEvent::LyricsLoading(_) => po_c.set_lyrics_loading(lang),
+                UiEvent::LyricsLoaded { lyrics, .. } => po_c.render_lyrics(lyrics, lang),
+                UiEvent::GeniusLoaded { annotations, .. } => {
+                    po_c.apply_genius_annotations(&annotations);
                 }
-                UiEvent::LyricsLoading(vid) => ov_c.set_lyrics_loading(&vid, cur_lang),
-                UiEvent::LyricsLoaded { video_id, lyrics } => {
-                    ov_c.render_lyrics(&video_id, lyrics, &tx_c, cur_lang);
+                UiEvent::DesktopNotify { title, body } => {
+                    if let Some(app) = app_weak.upgrade() {
+                        let notif = gio::Notification::new(&title);
+                        notif.set_body(Some(&body));
+                        app.send_notification(Some("now-playing"), &notif);
+                    }
                 }
                 UiEvent::Toast(msg) => {
-                    toast_c.add_toast(adw::Toast::new(&msg));
+                    let t = adw::Toast::new(&msg);
+                    t.set_timeout(4);
+                    toast_overlay.add_toast(t);
                 }
+                UiEvent::ThemeModeChanged(mode) => apply_theme(&win_c, &mini_c.window, mode),
+                UiEvent::ReduceAnimationsChanged(r) => po_c.set_reduce_animations(r),
                 UiEvent::LanguageChanged(new_lang) => {
                     lang_cell.set(new_lang);
                     let ns = strings(new_lang);
                     lbl_home.set_text(ns.nav_home);
+                    lbl_explore.set_text(ns.nav_explore);
                     lbl_search.set_text(ns.nav_search);
-                    lbl_lib.set_text(ns.nav_library_soon);
-                    lbl_dj.set_text(ns.nav_ai_dj_soon);
+                    lbl_lib.set_text(ns.nav_library);
+                    lbl_replay.set_text(ns.nav_replay);
+                    lbl_dj.set_text(ns.nav_ai_dj);
+                    lbl_eq.set_text(ns.nav_equalizer);
+                    lbl_jam.set_text(ns.nav_listen_together);
                     lbl_settings.set_text(ns.nav_settings);
-                    ytdlp_lbl_c.set_text(ns.ytdlp_missing_banner);
-                    update_banner_c.set_button_label(Some(ns.update_btn));
-                    if let Some(ref info) = *avail_update_c.borrow() {
-                        update_banner_c.set_title(&format!(
-                            "{} v{}",
-                            ns.update_available_prefix, info.version
-                        ));
+                    if !signed_in_cell.get() {
+                        acct_lbl.set_text(ns.sidebar_sign_in);
                     }
-                    search_c.update_lang(new_lang);
-                    detail_c.update_lang(new_lang);
-                    settings_c.update_lang(new_lang);
-                    ov_c.update_lang(new_lang);
+                    let cur_page = stack.visible_child_name().unwrap_or_default();
+                    page_title.set_text(title_for_page(cur_page.as_str(), new_lang));
+                    if current_song_rc.borrow().is_none() {
+                        bar_title.set_text(ns.nothing_playing);
+                        bar_artist.set_text(ns.pick_a_track);
+                    }
+                    bar_lyrics_btn.set_tooltip_text(Some(ns.tab_lyrics));
+                    bar_queue_btn.set_tooltip_text(Some(ns.tab_queue));
+                    bar_mini_btn.set_tooltip_text(Some(ns.mini_player));
+                    bar_track_btn.set_tooltip_text(Some(ns.expand_player));
+                    ytdlp_banner_lbl.set_text(ns.ytdlp_missing_banner);
+                    update_banner.set_button_label(Some(ns.update_btn));
+                    home_page.update_lang(new_lang);
+                    explore_page.update_lang(new_lang);
+                    search_page.update_lang(new_lang);
+                    library_page.update_lang(new_lang);
+                    replay_page.update_lang(new_lang);
+                    ai_dj_page.update_lang(new_lang);
+                    eq_page.update_lang(new_lang);
+                    jam_page.update_lang(new_lang);
+                    detail_page.update_lang(new_lang);
+                    settings_page.update_lang(new_lang);
+                    po_c.update_lang(new_lang);
+                    mini_c.update_lang(new_lang, current_song_rc.borrow().is_some());
                 }
-                UiEvent::MinimizeToTrayChanged(enabled) => {
-                    minimize_flag.set(enabled);
-                }
+                UiEvent::MinimizeToTrayChanged(enabled) => minimize_flag.set(enabled),
                 UiEvent::ToggleMiniWindow => mini_c.toggle(),
                 UiEvent::ToggleMainWindow => {
-                    let next = !win_c.is_visible();
-                    win_c.set_visible(next);
-                    if next {
+                    let next_vis = !win_c.is_visible();
+                    win_c.set_visible(next_vis);
+                    if next_vis {
                         win_c.present();
                     }
-                    b_c.tray.update_state(
-                        &b_c.rt,
-                        last_snap.borrow().playing,
-                        next,
-                        "Notava".into(),
-                    );
+                    let _ = tx_ev.send_blocking(UiCommand::SetWindowVisible(next_vis));
                 }
                 UiEvent::ShowMainWindow => {
+                    mini_c.window.set_visible(false);
                     win_c.set_visible(true);
                     win_c.present();
-                    b_c.tray.update_state(
-                        &b_c.rt,
-                        last_snap.borrow().playing,
-                        true,
-                        "Notava".into(),
-                    );
+                    let _ = tx_ev.send_blocking(UiCommand::SetWindowVisible(true));
                 }
                 UiEvent::Quit => {
-                    quitting.set(true);
-                    mini_c.window.set_visible(false);
-                    app_c.quit();
-                    break;
+                    if let Some(app) = app_weak.upgrade() {
+                        app.quit();
+                    }
                 }
             }
         }
     });
 
-    // Kick off initial YouTube Music home load + yt-dlp diagnostic check + update check
-    let _ = cmd_tx.send_blocking(UiCommand::LoadHome { params: None });
+    // Startup bootstrap
     let _ = cmd_tx.send_blocking(UiCommand::CheckYtDlp);
+    let _ = cmd_tx.send_blocking(UiCommand::LoadHome { params: None });
     let _ = cmd_tx.send_blocking(UiCommand::CheckForUpdates { manual: false });
 
     window
 }
 
+fn title_for_page(page: &str, lang: Lang) -> &'static str {
+    let s = strings(lang);
+    match page {
+        "home" => s.nav_home,
+        "explore" => s.nav_explore,
+        "search" => s.nav_search,
+        "library" => s.nav_library,
+        "replay" => s.nav_replay,
+        "ai_dj" => s.nav_ai_dj,
+        "equalizer" => s.nav_equalizer,
+        "jam" => s.nav_listen_together,
+        "settings" => s.nav_settings,
+        _ => s.app_name,
+    }
+}
+
+fn make_nav_row(icon_name: &str, label: &str) -> (gtk4::ListBoxRow, gtk4::Label) {
+    let row = gtk4::ListBoxRow::new();
+    let box_h = gtk4::Box::new(gtk4::Orientation::Horizontal, 12);
+    box_h.set_margin_top(4);
+    box_h.set_margin_bottom(4);
+    let icon = gtk4::Image::from_icon_name(icon_name);
+    icon.set_pixel_size(18);
+    let lbl = gtk4::Label::new(Some(label));
+    lbl.set_halign(gtk4::Align::Start);
+    lbl.set_hexpand(true);
+    box_h.append(&icon);
+    box_h.append(&lbl);
+    row.set_child(Some(&box_h));
+    (row, lbl)
+}
+
+fn show_shortcuts_dialog(parent: &adw::ApplicationWindow, lang: Lang) {
+    let s = strings(lang);
+    let body = format!(
+        "Space — {}\nCtrl+F — {}\nCtrl+L — {}\nCtrl+R — {}\nCtrl+M — {}\n← / → — {}\nCtrl+← / → — {}\n↑ / ↓ — {}\nEsc — {}",
+        s.sc_play_pause,
+        s.sc_search,
+        s.sc_lyrics,
+        s.sc_related,
+        s.sc_mini,
+        s.sc_seek,
+        s.sc_prev_next,
+        s.sc_volume,
+        s.sc_close,
+    );
+    let dialog = adw::AlertDialog::new(Some(s.settings_shortcuts), Some(&body));
+    dialog.add_response("ok", s.ok_btn);
+    dialog.present(Some(parent));
+}
+
 fn show_update_dialog(
-    win: &adw::ApplicationWindow,
+    parent: &adw::ApplicationWindow,
     info: &UpdateInfo,
     cmd_tx: &async_channel::Sender<UiCommand>,
     lang: Lang,
 ) {
     let s = strings(lang);
-    let notes_preview = if info.notes.trim().is_empty() {
-        String::new()
-    } else {
-        let trimmed = info.notes.trim();
-        let body: String = trimmed.chars().take(1200).collect();
-        if trimmed.chars().count() > 1200 {
-            format!("\n\n{body}…")
-        } else {
-            format!("\n\n{body}")
-        }
-    };
-    let heading = format!("{} — v{}", s.update_dialog_title, info.version);
-    let body = format!(
-        "{} v{}{}",
-        s.update_available_prefix, info.version, notes_preview
-    );
-    let dialog = adw::AlertDialog::builder()
-        .heading(&heading)
-        .body(&body)
-        .build();
+    let heading = format!("{} v{}", s.update_dialog_title, info.version);
+    let notes: String = info.notes.trim().chars().take(600).collect();
+    let dialog = adw::AlertDialog::new(Some(&heading), Some(&notes));
     dialog.add_response("later", s.update_later);
-    dialog.add_response("open", s.update_open_release);
-    if info.asset_url.is_some() {
-        dialog.add_response("update", s.update_btn);
-        dialog.set_response_appearance("update", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("update"));
-    } else {
-        dialog.set_response_appearance("open", adw::ResponseAppearance::Suggested);
-        dialog.set_default_response(Some("open"));
-    }
-    dialog.set_close_response("later");
-
+    dialog.add_response("update", s.update_btn);
+    dialog.set_response_appearance("update", adw::ResponseAppearance::Suggested);
     let info_c = info.clone();
-    let tx_c = cmd_tx.clone();
-    let win_c = win.clone();
-    dialog.connect_response(None, move |_, resp| match resp {
-        "update" => {
-            let _ = tx_c.send_blocking(UiCommand::InstallUpdate(info_c.clone()));
+    let tx = cmd_tx.clone();
+    dialog.connect_response(None, move |_, resp| {
+        if resp == "update" {
+            let _ = tx.send_blocking(UiCommand::InstallUpdate(info_c.clone()));
         }
-        "open" => {
-            gtk4::UriLauncher::new(&info_c.release_url).launch(
-                Some(&win_c),
-                gtk4::gio::Cancellable::NONE,
-                |_| {},
-            );
-        }
-        _ => {}
     });
-    dialog.present(Some(win));
+    dialog.present(Some(parent));
 }
 
-fn show_update_ready_dialog(
-    win: &adw::ApplicationWindow,
+fn show_restart_dialog(
+    parent: &adw::ApplicationWindow,
     version: &str,
     cmd_tx: &async_channel::Sender<UiCommand>,
     lang: Lang,
 ) {
     let s = strings(lang);
-    let dialog = adw::AlertDialog::builder()
-        .heading(format!("{} (v{version})", s.update_ready_title))
-        .body(s.update_ready_body)
-        .build();
+    let dialog = adw::AlertDialog::new(
+        Some(&format!("{} (v{version})", s.update_ready_title)),
+        Some(s.update_ready_body),
+    );
     dialog.add_response("later", s.update_later);
     dialog.add_response("restart", s.update_restart_now);
     dialog.set_response_appearance("restart", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("restart"));
-    dialog.set_close_response("later");
-
-    let tx_c = cmd_tx.clone();
+    let tx = cmd_tx.clone();
     dialog.connect_response(None, move |_, resp| {
         if resp == "restart" {
-            let _ = tx_c.send_blocking(UiCommand::RestartApp);
+            let _ = tx.send_blocking(UiCommand::RestartApp);
         }
     });
-    dialog.present(Some(win));
+    dialog.present(Some(parent));
 }
 
 fn show_update_failed_dialog(
-    win: &adw::ApplicationWindow,
+    parent: &adw::ApplicationWindow,
     toast_overlay: &adw::ToastOverlay,
     message: &str,
     fallback_cmd: Option<&str>,
@@ -916,65 +1189,35 @@ fn show_update_failed_dialog(
     lang: Lang,
 ) {
     let s = strings(lang);
-    let body = match fallback_cmd {
-        Some(cmd) => format!("{message}\n\n{}\n{cmd}", s.update_manual_hint),
-        None => message.to_string(),
+    let body = if let Some(cmd) = fallback_cmd {
+        format!("{message}\n\n{}\n{cmd}", s.update_manual_hint)
+    } else {
+        message.to_string()
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading(s.update_failed_prefix)
-        .body(&body)
-        .build();
-    dialog.add_response("ok", "OK");
-    dialog.add_response("open", s.update_open_release);
+    let dialog = adw::AlertDialog::new(Some(s.update_failed_prefix), Some(&body));
+    dialog.add_response("ok", s.ok_btn);
     if fallback_cmd.is_some() {
         dialog.add_response("copy", s.update_copy_cmd);
-        dialog.set_response_appearance("copy", adw::ResponseAppearance::Suggested);
     }
-    dialog.set_close_response("ok");
-
-    let win_c = win.clone();
-    let toast_c = toast_overlay.clone();
+    dialog.add_response("open", s.update_open_release);
     let cmd_owned = fallback_cmd.map(str::to_string);
     let url_owned = release_url.to_string();
-    let copied_msg = s.update_copied_toast.to_string();
+    let to_c = toast_overlay.clone();
+    let parent_c = parent.clone();
     dialog.connect_response(None, move |_, resp| match resp {
         "copy" => {
-            if let Some(ref cmd) = cmd_owned {
-                win_c.clipboard().set_text(cmd);
-                toast_c.add_toast(adw::Toast::new(&copied_msg));
+            if let Some(ref c) = cmd_owned {
+                gtk4::prelude::WidgetExt::display(&parent_c)
+                    .clipboard()
+                    .set_text(c);
+                to_c.add_toast(adw::Toast::new(s.update_copied_toast));
             }
         }
         "open" => {
-            gtk4::UriLauncher::new(&url_owned).launch(
-                Some(&win_c),
-                gtk4::gio::Cancellable::NONE,
-                |_| {},
-            );
+            let launcher = gtk4::UriLauncher::new(&url_owned);
+            launcher.launch(Some(&parent_c), gtk4::gio::Cancellable::NONE, |_| {});
         }
         _ => {}
     });
-    dialog.present(Some(win));
-}
-
-fn make_nav_row(
-    icon_name: &str,
-    label: &str,
-    badge: Option<&str>,
-) -> (gtk4::ListBoxRow, gtk4::Label) {
-    let row = gtk4::ListBoxRow::new();
-    row.add_css_class("notava-nav-row");
-    let h = gtk4::Box::new(gtk4::Orientation::Horizontal, 10);
-    let icon = gtk4::Image::from_icon_name(icon_name);
-    let lbl = gtk4::Label::new(Some(label));
-    lbl.set_halign(gtk4::Align::Start);
-    lbl.set_hexpand(true);
-    h.append(&icon);
-    h.append(&lbl);
-    if let Some(b) = badge {
-        let pill = gtk4::Label::new(Some(b));
-        pill.add_css_class("notava-phase-pill");
-        h.append(&pill);
-    }
-    row.set_child(Some(&h));
-    (row, lbl)
+    dialog.present(Some(parent));
 }

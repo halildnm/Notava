@@ -94,9 +94,42 @@ const STRATEGIES: &[Strategy] = &[
     },
 ];
 
+/// Checks if a `yt-dlp` version string (`YYYY.MM.DD`) is older than ~180 days.
+pub fn is_ytdlp_version_outdated(version: &str) -> bool {
+    let parts: Vec<&str> = version.trim().split('.').collect();
+    if parts.len() < 3 {
+        return false;
+    }
+    let (Ok(y), Ok(m), Ok(d)) = (
+        parts[0].parse::<i64>(),
+        parts[1].parse::<i64>(),
+        parts[2].parse::<i64>(),
+    ) else {
+        return false;
+    };
+    let approx_days = y * 365 + m * 30 + d;
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|dur| dur.as_secs() as i64)
+        .unwrap_or(0);
+    // Approximate current date in days since year 0
+    let now_days = 1970 * 365 + (now_secs / 86_400);
+    (now_days - approx_days) > 180
+}
+
+fn is_permanent_ytdlp_error(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("video unavailable")
+        || lower.contains("private video")
+        || lower.contains("this video is not available")
+        || lower.contains("has been removed by the uploader")
+        || lower.contains("account associated with this video has been terminated")
+        || lower.contains("copyright claim")
+}
+
 /// Resolves YouTube Music audio streams via `yt-dlp --dump-single-json` with
-/// multi-client fallbacks, native InnerTube fallback, and live HTTP probing.
-/// Successful streams are cached in memory for 2 hours.
+/// multi-client fallbacks, native InnerTube fallback, optional cookie passthrough,
+/// and live HTTP probing. Successful streams are cached in memory for 2 hours.
 #[derive(Clone)]
 pub struct YtDlpResolver {
     cache: Arc<Mutex<LruCache<String, CachedStream>>>,
@@ -104,6 +137,7 @@ pub struct YtDlpResolver {
     http_ipv4: reqwest::Client,
     preferred_strategy: Arc<Mutex<usize>>,
     visitor_data: Arc<Mutex<Option<String>>>,
+    cookie_header: Arc<Mutex<Option<String>>>,
 }
 
 impl Default for YtDlpResolver {
@@ -134,6 +168,16 @@ impl YtDlpResolver {
             http_ipv4,
             preferred_strategy: Arc::new(Mutex::new(0)),
             visitor_data: Arc::new(Mutex::new(None)),
+            cookie_header: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub fn set_cookie_header(&self, cookie: Option<String>) {
+        if let Ok(mut g) = self.cookie_header.lock() {
+            *g = cookie.filter(|c| !c.trim().is_empty());
+        }
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.clear();
         }
     }
 
@@ -242,8 +286,12 @@ impl YtDlpResolver {
                         continue;
                     }
                     Err(e) => {
-                        debug!("{} failed for {video_id}: {e}", strategy.label);
-                        last_error = Some(e.to_string());
+                        let msg = e.to_string();
+                        debug!("{} failed for {video_id}: {msg}", strategy.label);
+                        if is_permanent_ytdlp_error(&msg) {
+                            return Err(StreamResolveError::ProcessFailed(msg));
+                        }
+                        last_error = Some(msg);
                         continue;
                     }
                 }
@@ -331,10 +379,22 @@ impl YtDlpResolver {
         if let Some(ext_args) = strategy.extractor_args {
             cmd.args(["--extractor-args", ext_args]);
         }
+        let cookie_tmp = self
+            .cookie_header
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
+            .and_then(|hdr| write_temp_netscape_cookies(&hdr));
+        if let Some(ref cpath) = cookie_tmp {
+            cmd.args(["--cookies", &cpath.to_string_lossy()]);
+        }
         cmd.arg(&watch_url);
 
-        let output = tokio::time::timeout(YTDLP_TIMEOUT, cmd.output())
-            .await
+        let output_res = tokio::time::timeout(YTDLP_TIMEOUT, cmd.output()).await;
+        if let Some(cpath) = cookie_tmp {
+            let _ = std::fs::remove_file(cpath);
+        }
+        let output = output_res
             .map_err(|_| {
                 StreamResolveError::ProcessFailed(format!("{} timed out", strategy.label))
             })?
@@ -971,6 +1031,38 @@ fn compact_line(text: &str, max_len: usize) -> String {
         let truncated: String = single.chars().take(max_len).collect();
         format!("{truncated}…")
     }
+}
+
+fn write_temp_netscape_cookies(cookie_header: &str) -> Option<std::path::PathBuf> {
+    let pairs = crate::innertube::auth::parse_cookie_map(cookie_header);
+    if pairs.is_empty() {
+        return None;
+    }
+    let mut out = String::from("# Netscape HTTP Cookie File\n");
+    for (k, v) in pairs {
+        if k.is_empty() || v.is_empty() || k.contains('\t') || v.contains('\t') {
+            continue;
+        }
+        out.push_str(&format!(
+            ".youtube.com\tTRUE\t/\tTRUE\t1893456000\t{k}\t{v}\n"
+        ));
+        out.push_str(&format!(
+            ".google.com\tTRUE\t/\tTRUE\t1893456000\t{k}\t{v}\n"
+        ));
+    }
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let path =
+        std::env::temp_dir().join(format!("notava-ytdlp-{}-{nonce}.txt", std::process::id()));
+    std::fs::write(&path, out.as_bytes()).ok()?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+    Some(path)
 }
 
 #[cfg(test)]

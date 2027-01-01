@@ -27,24 +27,42 @@ pub fn clean_artist_for_search(artist: &str) -> String {
 
 fn parse_timestamp_ms(ts: &str) -> Option<u64> {
     let ts = ts.trim();
-    if let Some((m, rest)) = ts.split_once(':') {
-        let mins: u64 = m.trim().parse().ok()?;
-        let (sec_str, frac_str) = match rest.split_once('.').or_else(|| rest.split_once(',')) {
+    if let Some(secs_str) = ts.strip_suffix('s') {
+        let secs: f64 = secs_str.trim().parse().ok()?;
+        if secs < 0.0 {
+            return None;
+        }
+        return Some((secs * 1000.0).round() as u64);
+    }
+    let parts: Vec<&str> = ts.split(':').collect();
+    if parts.len() == 2 || parts.len() == 3 {
+        let (hours, mins, sec_part) = if parts.len() == 3 {
+            (
+                parts[0].trim().parse::<u64>().ok()?,
+                parts[1].trim().parse::<u64>().ok()?,
+                parts[2].trim(),
+            )
+        } else {
+            (0, parts[0].trim().parse::<u64>().ok()?, parts[1].trim())
+        };
+        let (sec_str, frac_str) = match sec_part
+            .split_once('.')
+            .or_else(|| sec_part.split_once(','))
+        {
             Some((s, f)) => (s, Some(f)),
-            None => (rest, None),
+            None => (sec_part, None),
         };
         let secs: u64 = sec_str.trim().parse().ok()?;
         let millis = match frac_str {
             Some(f) if f.len() == 1 => f.parse::<u64>().ok()? * 100,
             Some(f) if f.len() == 2 => f.parse::<u64>().ok()? * 10,
-            Some(f) if f.len() >= 3 => f[..3].parse::<u64>().ok()?,
+            Some(f) if f.len() >= 3 => {
+                let first3: String = f.chars().take(3).collect();
+                first3.parse::<u64>().ok()?
+            }
             _ => 0,
         };
-        return Some(mins * 60_000 + secs * 1_000 + millis);
-    }
-    if let Some(secs_str) = ts.strip_suffix('s') {
-        let secs: f64 = secs_str.parse().ok()?;
-        return Some((secs * 1000.0).round() as u64);
+        return Some(hours * 3_600_000 + mins * 60_000 + secs * 1_000 + millis);
     }
     None
 }
@@ -228,5 +246,16 @@ mod tests {
         assert_eq!(lines[0].text, "Deli Eylül");
         assert_eq!(lines[0].words.len(), 2);
         assert_eq!(lines[0].end_ms, Some(4_000));
+    }
+
+    #[test]
+    fn parses_hhmmss_and_seconds_timestamps() {
+        let xml = r#"<tt><body><div><p begin="01:02:03.456" end="01:02:07.000">Long set</p><p begin="12.5s" end="15.0s">Short</p></div></body></tt>"#;
+        let lines = parse_ttml(xml);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].time_ms, 12_500);
+        assert_eq!(lines[0].end_ms, Some(15_000));
+        assert_eq!(lines[1].time_ms, 3_723_456);
+        assert_eq!(lines[1].end_ms, Some(3_727_000));
     }
 }

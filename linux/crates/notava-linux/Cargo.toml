@@ -29,3 +29,4 @@ mpris-server.workspace = true
 ksni.workspace = true
 async-channel.workspace = true
 url.workspace = true
+dirs.workspace = true
