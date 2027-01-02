@@ -210,7 +210,15 @@ impl LibraryPage {
             lbl.set_wrap(true);
             lbl.set_hexpand(true);
             lbl.set_halign(gtk4::Align::Start);
+            let signin_btn = gtk4::Button::with_label(s.settings_google_signin);
+            signin_btn.add_css_class("notava-accent-btn");
+            signin_btn.set_valign(gtk4::Align::Center);
+            let tx = cmd_tx.clone();
+            signin_btn.connect_clicked(move |_| {
+                let _ = tx.send_blocking(UiCommand::AccountStartBrowserLogin);
+            });
             banner.append(&lbl);
+            banner.append(&signin_btn);
             self.content.append(&banner);
         }
 

@@ -2,9 +2,9 @@
 
 Native Linux music player for [Notava](https://github.com/halildnm/Notava), built from scratch in **Rust + GTK4 / Libadwaita + libmpv**.
 
-## Features (`linux-v1.0.0-alpha.2`)
-- **Apple Music–inspired design matching Notava mobile:** pure `#000000` / `#FFFFFF` surfaces, `#FA2D48` accent, frosted floating player dock, animated 4-blob artwork mesh gradient, word-by-word karaoke lyrics, and embedded symbolic icons
-- **YouTube Music account sign-in & phone sync:** browser cookie import or Cookie/cURL paste syncing playlists, liked songs, albums, artists, history, and authenticated `yt-dlp` cookies, plus portable **Notava Backup JSON** export/import
+## Features (`linux-v1.0.0-alpha.2.1`)
+- **Apple Music–inspired design matching Notava mobile:** pure `#000000` / `#FFFFFF` surfaces, `#FA2D48` accent, frosted floating player dock, animated 4-blob artwork mesh gradient, word-by-word karaoke lyrics, and Cairo-rendered `.symbolic.png` icons
+- **1-click Google browser sign-in & phone sync:** opens Google's official YouTube Music sign-in in your default browser and automatically captures the session cookie once signed in (supports Firefox/Zen/LibreWolf/Chrome/Chromium/Brave/Vivaldi/Edge incl. Flatpak & Snap, plus manual browser import and Cookie/cURL fallback), alongside portable **Notava Backup JSON** export/import
 - **Full Library (7 tabs) & Discovery:** Liked, Playlists, Albums, Artists, Offline Downloads (`~/Music/Notava`), Local Music scanner (`lofty`), History, Explore & Moods/Genres, and **"You might also like"** drawer
 - **Dual-mode Equalizer & Audio Controls:** Dynamic 2D tone pad + Manual 7-band EQ with presets, stereo balance, loudness normalization, playback speed, and sleep timer
 - **AI Studio & Genius Highlights:** Free Wikipedia/MusicBrainz grounding plus optional Ollama / Gemini / OpenAI BYOK providers, and interactive Genius lyric annotations
@@ -20,16 +20,16 @@ Native Linux music player for [Notava](https://github.com/halildnm/Notava), buil
 sudo dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
 
 # Install
-sudo dnf install -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0~alpha.2-1.fc*.x86_64.rpm
+sudo dnf install -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0.alpha.2.1-1.fc*.x86_64.rpm
 
 # Upgrade in place (no uninstall needed)
-sudo dnf upgrade -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0~alpha.2-1.fc*.x86_64.rpm
+sudo dnf upgrade -y --setopt=localpkg_gpgcheck=0 ./notava-linux-1.0.0.alpha.2.1-1.fc*.x86_64.rpm
 ```
 
 ### Arch Linux (Pre-built package or PKGBUILD)
 ```bash
 # Fast in-place install / upgrade (no compilation)
-sudo pacman -U ./notava-linux-1.0.0alpha2-1-x86_64.pkg.tar.zst
+sudo pacman -U ./notava-linux-1.0.0alpha2.1-1-x86_64.pkg.tar.zst
 
 # Or build from PKGBUILD
 makepkg -si
@@ -38,7 +38,7 @@ makepkg -si
 ### Ubuntu / Debian (DEB)
 ```bash
 # Install / upgrade in place
-sudo apt install -y ./notava-linux_1.0.0~alpha.2-1_amd64.deb
+sudo apt install -y ./notava-linux_1.0.0.alpha.2.1-1_amd64.deb
 ```
 
 ### Build from Source

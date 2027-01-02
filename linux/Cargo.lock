@@ -1380,7 +1380,7 @@ dependencies = [
 
 [[package]]
 name = "notava-ai"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.2.1"
 dependencies = [
  "anyhow",
  "notava-core",
@@ -1394,7 +1394,7 @@ dependencies = [
 
 [[package]]
 name = "notava-audio"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.2.1"
 dependencies = [
  "anyhow",
  "libc",
@@ -1407,7 +1407,7 @@ dependencies = [
 
 [[package]]
 name = "notava-core"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.2.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -1434,7 +1434,7 @@ dependencies = [
 
 [[package]]
 name = "notava-linux"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.2.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "notava-lyrics"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.2.1"
 dependencies = [
  "anyhow",
  "lru",

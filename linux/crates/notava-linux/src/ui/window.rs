@@ -810,6 +810,18 @@ pub fn build_main_window(
                     nav_list.select_row(Some(&row_eq));
                 }
                 UiEvent::AiStatus(msg) => settings_page.set_ai_status(&msg),
+                UiEvent::AccountBrowserLoginWaiting {
+                    active,
+                    open_url,
+                    browser_name,
+                } => {
+                    settings_page.set_browser_login_waiting(active, browser_name.as_deref(), lang);
+                    if active && open_url {
+                        nav_list.select_row(Some(&row_settings));
+                        let launcher = gtk4::UriLauncher::new(notava_core::YOUTUBE_MUSIC_LOGIN_URL);
+                        launcher.launch(Some(&win_c), gio::Cancellable::NONE, |_| {});
+                    }
+                }
                 UiEvent::AccountChanged { profile, signed_in } => {
                     signed_in_cell.set(signed_in);
                     settings_page.set_account(profile.as_ref(), signed_in, lang);

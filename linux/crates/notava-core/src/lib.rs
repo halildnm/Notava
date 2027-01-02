@@ -11,8 +11,10 @@ pub mod stream;
 pub mod updater;
 
 pub use auth_import::{
-    clear_cookie_secure, detect_installed_browsers, extract_cookie_from_paste,
-    import_cookies_from_browser, load_cookie_secure, save_cookie_secure, BrowserKind,
+    clear_cookie_secure, detect_default_browser, detect_installed_browsers,
+    extract_cookie_from_paste, import_cookies_from_any_browser, import_cookies_from_browser,
+    latest_cookie_db_mtime, load_cookie_secure, ordered_browsers_for_signin, save_cookie_secure,
+    BrowserKind, YOUTUBE_MUSIC_LOGIN_URL,
 };
 pub use downloads::download_stream_to_dir;
 pub use i18n::{strings, Lang, Strings};

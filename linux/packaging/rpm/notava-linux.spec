@@ -1,13 +1,13 @@
 %global _lto_cflags %{nil}
 
 Name:           notava-linux
-Version:        1.0.0~alpha.2
+Version:        1.0.0~alpha.2.1
 Release:        1%{?dist}
 Summary:        Native GTK4/Libadwaita YouTube Music player with libmpv and synced lyrics
 
 License:        GPL-3.0-only
 URL:            https://github.com/halildnm/Notava
-Source0:        https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.2.tar.gz
+Source0:        https://github.com/halildnm/Notava/archive/refs/tags/linux-v1.0.0-alpha.2.1.tar.gz
 
 BuildRequires:  cargo
 BuildRequires:  rust >= 1.92
@@ -31,13 +31,13 @@ Suggests:       nodejs
 %description
 Notava is a fast, native open-source music player for Linux built with Rust,
 GTK4, Libadwaita, and libmpv. Features Apple Music–inspired dark/light themes
-with animated mesh gradients, YouTube Music account sign-in & phone sync,
+with animated mesh gradients, 1-click Google browser sign-in & phone sync,
 Listen Together rooms, Library, Explore, Local Music, Offline Downloads,
 7-band & Dynamic 2D Equalizer, Replay stats, AI DJ & Genius lyric annotations,
 synchronized karaoke lyrics, MPRIS2, system tray, in-app updates, and TR/EN.
 
 %prep
-%autosetup -n Notava-linux-v1.0.0-alpha.2
+%autosetup -n Notava-linux-v1.0.0-alpha.2.1
 
 %build
 cd linux
@@ -61,6 +61,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/io.github.halildnm.No
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.halildnm.Notava-symbolic.svg
 
 %changelog
+* Sat Jan 02 2027 halildnm <https://github.com/halildnm/Notava> - 1.0.0~alpha.2.1-1
+- Add 1-click "Sign in with Google" browser flow with automatic cookie detection, default browser ordering, Flatpak/Snap profile support, and inline waiting bar
+
 * Fri Jan 01 2027 halildnm <https://github.com/halildnm/Notava> - 1.0.0~alpha.2-1
 - Full Phase 2 & Phase 3 mobile parity: YouTube sign-in, Library, Explore, Local Music, Offline Downloads, Dynamic/7-Band Equalizer, Replay, AI DJ & Genius lyric annotations, Listen Together phone sync, Discord RPC & ListenBrainz
 - Apple Music–inspired dark/light theme, animated 4-blob artwork mesh gradient, embedded SVG icon pack, floating frosted player dock, and karaoke lyrics

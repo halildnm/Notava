@@ -7,19 +7,20 @@ use notava_ai::{
 };
 use notava_audio::{AudioCommand, MpvEngine, PlaybackQueue, PlaybackSnapshot, RepeatMode};
 use notava_core::{
-    check_for_update, clear_cookie_secure, create_party, download_and_verify_update,
-    download_stream_to_dir, extract_cookie_from_paste, format_invite_link,
-    import_cookies_from_browser, install_update_package, join_party, listenbrainz_submit,
-    load_cookie_secure, manual_upgrade_command, parse_invite_input, read_local_song,
-    save_cookie_secure, scan_music_folders, spawn_restart_helper, strings, update_discord_presence,
-    AccountProfile, AlbumOrPlaylistPage, AppDb, AppPaths, ArtistPage, BrowserKind, HomeFeed,
-    InnertubeClient, JamEvent, JamHandle, Lang, LibrarySnapshot, MoodGenreTile, PartyMember,
-    ReplayStats, SearchFilter, SearchHit, SearchSuggestions, Song, StreamProxy, StreamResolveError,
-    ThemeMode, UpdateInfo, YtDlpResolver, YtMusicRepo,
+    check_for_update, clear_cookie_secure, create_party, detect_default_browser,
+    download_and_verify_update, download_stream_to_dir, extract_cookie_from_paste,
+    format_invite_link, import_cookies_from_any_browser, import_cookies_from_browser,
+    install_update_package, join_party, latest_cookie_db_mtime, listenbrainz_submit,
+    load_cookie_secure, manual_upgrade_command, ordered_browsers_for_signin, parse_invite_input,
+    read_local_song, save_cookie_secure, scan_music_folders, spawn_restart_helper, strings,
+    update_discord_presence, AccountProfile, AlbumOrPlaylistPage, AppDb, AppPaths, ArtistPage,
+    BrowserKind, HomeFeed, InnertubeClient, JamEvent, JamHandle, Lang, LibrarySnapshot,
+    MoodGenreTile, PartyMember, ReplayStats, SearchFilter, SearchHit, SearchSuggestions, Song,
+    StreamProxy, StreamResolveError, ThemeMode, UpdateInfo, YtDlpResolver, YtMusicRepo,
 };
 use notava_lyrics::{fetch_genius_annotations, GeniusAnnotation, LyricsRepository, LyricsResult};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tracing::{error, warn};
 
@@ -115,6 +116,9 @@ pub enum UiCommand {
     SaveAiConfig(AiConfig),
     DetectOllama,
     TestAiConnection,
+    AccountStartBrowserLogin,
+    AccountCompleteBrowserLogin,
+    AccountCancelBrowserLogin,
     AccountImportBrowser(BrowserKind),
     AccountPasteCookie(String),
     AccountSignOut,
@@ -191,6 +195,11 @@ pub enum UiEvent {
     OpenAiDjWithSeed(Song),
     OpenEqualizer,
     AiStatus(String),
+    AccountBrowserLoginWaiting {
+        active: bool,
+        open_url: bool,
+        browser_name: Option<String>,
+    },
     AccountChanged {
         profile: Option<AccountProfile>,
         signed_in: bool,
@@ -291,6 +300,7 @@ pub struct AppBackend {
     active_stream_url: Arc<Mutex<Option<(u64, String, String)>>>,
     prefetched_next_id: Arc<Mutex<Option<String>>>,
     account_profile: Arc<Mutex<Option<AccountProfile>>>,
+    login_poll_gen: Arc<AtomicU64>,
     ai_config: Arc<Mutex<AiConfig>>,
     sleep_end_at: Arc<Mutex<Option<std::time::Instant>>>,
     sleep_end_track: AtomicBool,
@@ -364,6 +374,7 @@ impl AppBackend {
             active_stream_url: Arc::new(Mutex::new(None)),
             prefetched_next_id: Arc::new(Mutex::new(None)),
             account_profile: Arc::new(Mutex::new(None)),
+            login_poll_gen: Arc::new(AtomicU64::new(0)),
             ai_config,
             sleep_end_at: Arc::new(Mutex::new(None)),
             sleep_end_track: AtomicBool::new(false),
@@ -1629,6 +1640,89 @@ impl AppBackend {
                     b.emit(UiEvent::Toast(msg));
                 });
             }
+            UiCommand::AccountStartBrowserLogin => {
+                let b = self.clone();
+                let my_gen = self.login_poll_gen.fetch_add(1, Ordering::SeqCst) + 1;
+                let detected = ordered_browsers_for_signin();
+                let browsers = if detected.is_empty() {
+                    BrowserKind::ALL.to_vec()
+                } else {
+                    detected
+                };
+                let browser_name = detect_default_browser()
+                    .or_else(|| browsers.first().copied())
+                    .map(|k| k.display_name().to_string());
+                let mut baselines: std::collections::HashMap<
+                    BrowserKind,
+                    Option<std::time::SystemTime>,
+                > = browsers
+                    .iter()
+                    .map(|&k| (k, latest_cookie_db_mtime(k)))
+                    .collect();
+                self.emit(UiEvent::AccountBrowserLoginWaiting {
+                    active: true,
+                    open_url: true,
+                    browser_name,
+                });
+                self.rt.spawn(async move {
+                    // Up to 120 * 1.5s = 3 minutes of lightweight mtime polling
+                    for _ in 0..120 {
+                        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                        if b.login_poll_gen.load(Ordering::SeqCst) != my_gen {
+                            return;
+                        }
+                        for &kind in &browsers {
+                            let cur = latest_cookie_db_mtime(kind);
+                            let prev = baselines.get(&kind).copied().flatten();
+                            let changed = match (cur, prev) {
+                                (Some(c), Some(p)) => c > p,
+                                (Some(_), None) => true,
+                                _ => false,
+                            };
+                            if changed {
+                                baselines.insert(kind, cur);
+                                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                                if b.login_poll_gen.load(Ordering::SeqCst) != my_gen {
+                                    return;
+                                }
+                                if let Ok(cookie) = import_cookies_from_browser(kind).await {
+                                    b.finish_sign_in(cookie).await;
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                    if b.login_poll_gen.load(Ordering::SeqCst) == my_gen {
+                        b.emit(UiEvent::AccountBrowserLoginWaiting {
+                            active: false,
+                            open_url: false,
+                            browser_name: None,
+                        });
+                        b.emit(UiEvent::Toast(
+                            strings(b.current_lang()).signin_timeout_toast.into(),
+                        ));
+                    }
+                });
+            }
+            UiCommand::AccountCompleteBrowserLogin => {
+                let b = self.clone();
+                self.rt.spawn(async move {
+                    match import_cookies_from_any_browser().await {
+                        Ok((_, cookie)) => b.finish_sign_in(cookie).await,
+                        Err(_) => b.emit(UiEvent::Toast(
+                            strings(b.current_lang()).signin_not_found_toast.into(),
+                        )),
+                    }
+                });
+            }
+            UiCommand::AccountCancelBrowserLogin => {
+                self.login_poll_gen.fetch_add(1, Ordering::SeqCst);
+                self.emit(UiEvent::AccountBrowserLoginWaiting {
+                    active: false,
+                    open_url: false,
+                    browser_name: None,
+                });
+            }
             UiCommand::AccountImportBrowser(kind) => {
                 let b = self.clone();
                 self.rt.spawn(async move {
@@ -1651,17 +1745,25 @@ impl AppBackend {
                 }
             }
             UiCommand::AccountSignOut => {
+                self.login_poll_gen.fetch_add(1, Ordering::SeqCst);
                 clear_cookie_secure(&self.paths.cookie_path);
                 self.repo.client().set_cookie(None);
                 self.ytdlp.set_cookie_header(None);
                 if let Ok(mut g) = self.account_profile.lock() {
                     *g = None;
                 }
+                self.emit(UiEvent::AccountBrowserLoginWaiting {
+                    active: false,
+                    open_url: false,
+                    browser_name: None,
+                });
                 self.emit(UiEvent::AccountChanged {
                     profile: None,
                     signed_in: false,
                 });
-                self.emit(UiEvent::Toast("Signed out of YouTube Music".into()));
+                self.emit(UiEvent::Toast(
+                    strings(self.current_lang()).signout_toast.into(),
+                ));
             }
             UiCommand::ExportBackup(path) => match self.db.export_backup_json() {
                 Ok(json) => match std::fs::write(&path, json) {
@@ -1884,6 +1986,7 @@ impl AppBackend {
     }
 
     async fn finish_sign_in(self: &Arc<Self>, cookie: String) {
+        self.login_poll_gen.fetch_add(1, Ordering::SeqCst);
         let _ = save_cookie_secure(&self.paths.cookie_path, &cookie);
         self.repo.client().set_cookie(Some(cookie.clone()));
         self.ytdlp.set_cookie_header(Some(cookie));
@@ -1891,11 +1994,18 @@ impl AppBackend {
         if let Ok(mut g) = self.account_profile.lock() {
             *g = profile.clone();
         }
+        self.emit(UiEvent::AccountBrowserLoginWaiting {
+            active: false,
+            open_url: false,
+            browser_name: None,
+        });
         self.emit(UiEvent::AccountChanged {
             profile,
             signed_in: true,
         });
-        self.emit(UiEvent::Toast("Signed into YouTube Music!".into()));
+        self.emit(UiEvent::Toast(
+            strings(self.current_lang()).signin_success_toast.into(),
+        ));
         self.handle(UiCommand::LoadHome { params: None });
         self.handle(UiCommand::LoadLibrary);
     }

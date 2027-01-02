@@ -5,8 +5,8 @@ use libadwaita as adw;
 use libadwaita::prelude::*;
 use notava_ai::{AiConfig, AiProviderKind};
 use notava_core::{
-    detect_installed_browsers, strings, AccountProfile, BrowserKind, Lang, ThemeMode, UpdateInfo,
-    CURRENT_VERSION,
+    ordered_browsers_for_signin, strings, AccountProfile, BrowserKind, Lang, ThemeMode, UpdateInfo,
+    CURRENT_VERSION, YOUTUBE_MUSIC_LOGIN_URL,
 };
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -22,7 +22,13 @@ pub struct SettingsPage {
     pub root: gtk4::ScrolledWindow,
     account_group: adw::PreferencesGroup,
     account_row: adw::ActionRow,
+    google_signin_btn: gtk4::Button,
     sign_out_btn: gtk4::Button,
+    login_wait_row: adw::ActionRow,
+    login_spinner: gtk4::Spinner,
+    login_done_btn: gtk4::Button,
+    login_reopen_btn: gtk4::Button,
+    login_cancel_btn: gtk4::Button,
     browser_row: adw::ComboRow,
     import_browser_btn: gtk4::Button,
     paste_row: adw::ActionRow,
@@ -95,8 +101,19 @@ impl SettingsPage {
         set_group_title_plain(&account_group, s.settings_account);
         let account_row = adw::ActionRow::builder()
             .title(s.settings_signed_out)
+            .subtitle(s.settings_google_signin_sub)
             .use_markup(false)
             .build();
+
+        let google_signin_btn = gtk4::Button::with_label(s.settings_google_signin);
+        google_signin_btn.add_css_class("notava-accent-btn");
+        google_signin_btn.set_valign(gtk4::Align::Center);
+        {
+            let tx = cmd_tx.clone();
+            google_signin_btn.connect_clicked(move |_| {
+                let _ = tx.send_blocking(UiCommand::AccountStartBrowserLogin);
+            });
+        }
 
         let sign_out_btn = gtk4::Button::with_label(s.settings_sign_out);
         sign_out_btn.set_valign(gtk4::Align::Center);
@@ -107,10 +124,50 @@ impl SettingsPage {
                 let _ = tx.send_blocking(UiCommand::AccountSignOut);
             });
         }
+        account_row.add_suffix(&google_signin_btn);
         account_row.add_suffix(&sign_out_btn);
         account_group.add(&account_row);
 
-        let browsers = detect_installed_browsers();
+        let login_wait_row = adw::ActionRow::builder()
+            .title(s.settings_signin_waiting_title)
+            .subtitle(s.settings_signin_waiting_sub)
+            .use_markup(false)
+            .build();
+        login_wait_row.set_visible(false);
+        let login_spinner = gtk4::Spinner::new();
+        login_spinner.set_valign(gtk4::Align::Center);
+        login_wait_row.add_prefix(&login_spinner);
+
+        let login_done_btn = gtk4::Button::with_label(s.settings_signin_done_btn);
+        login_done_btn.add_css_class("notava-accent-btn");
+        login_done_btn.set_valign(gtk4::Align::Center);
+        {
+            let tx = cmd_tx.clone();
+            login_done_btn.connect_clicked(move |_| {
+                let _ = tx.send_blocking(UiCommand::AccountCompleteBrowserLogin);
+            });
+        }
+        let login_reopen_btn = gtk4::Button::with_label(s.settings_signin_reopen_btn);
+        login_reopen_btn.set_valign(gtk4::Align::Center);
+        login_reopen_btn.connect_clicked(move |b| {
+            let parent = b.root().and_downcast::<gtk4::Window>();
+            let launcher = gtk4::UriLauncher::new(YOUTUBE_MUSIC_LOGIN_URL);
+            launcher.launch(parent.as_ref(), gtk4::gio::Cancellable::NONE, |_| {});
+        });
+        let login_cancel_btn = gtk4::Button::with_label(s.cancel_btn);
+        login_cancel_btn.set_valign(gtk4::Align::Center);
+        {
+            let tx = cmd_tx.clone();
+            login_cancel_btn.connect_clicked(move |_| {
+                let _ = tx.send_blocking(UiCommand::AccountCancelBrowserLogin);
+            });
+        }
+        login_wait_row.add_suffix(&login_done_btn);
+        login_wait_row.add_suffix(&login_reopen_btn);
+        login_wait_row.add_suffix(&login_cancel_btn);
+        account_group.add(&login_wait_row);
+
+        let browsers = ordered_browsers_for_signin();
         let browser_list = if browsers.is_empty() {
             BrowserKind::ALL.to_vec()
         } else {
@@ -123,7 +180,6 @@ impl SettingsPage {
             .model(&gtk4::StringList::new(&b_names))
             .build();
         let import_browser_btn = gtk4::Button::with_label(s.settings_import_browser);
-        import_browser_btn.add_css_class("notava-accent-btn");
         import_browser_btn.set_valign(gtk4::Align::Center);
         {
             let bl = browser_list.clone();
@@ -554,7 +610,13 @@ impl SettingsPage {
             root,
             account_group,
             account_row,
+            google_signin_btn,
             sign_out_btn,
+            login_wait_row,
+            login_spinner,
+            login_done_btn,
+            login_reopen_btn,
+            login_cancel_btn,
             browser_row,
             import_browser_btn,
             paste_row,
@@ -608,6 +670,24 @@ impl SettingsPage {
         self.pending_update.borrow().clone()
     }
 
+    pub fn set_browser_login_waiting(&self, active: bool, browser_name: Option<&str>, lang: Lang) {
+        let s = strings(lang);
+        self.login_wait_row.set_visible(active);
+        if active {
+            self.login_wait_row
+                .set_title(s.settings_signin_waiting_title);
+            let sub = if let Some(b) = browser_name {
+                format!("{b} — {}", s.settings_signin_waiting_sub)
+            } else {
+                s.settings_signin_waiting_sub.to_string()
+            };
+            self.login_wait_row.set_subtitle(&sub);
+            self.login_spinner.start();
+        } else {
+            self.login_spinner.stop();
+        }
+    }
+
     pub fn set_account(&self, profile: Option<&AccountProfile>, signed_in: bool, lang: Lang) {
         let s = strings(lang);
         if signed_in {
@@ -623,10 +703,13 @@ impl SettingsPage {
                 self.account_row.set_title("YouTube Music");
                 self.account_row.set_subtitle("Connected");
             }
+            self.google_signin_btn.set_visible(false);
             self.sign_out_btn.set_visible(true);
+            self.set_browser_login_waiting(false, None, lang);
         } else {
             self.account_row.set_title(s.settings_signed_out);
-            self.account_row.set_subtitle("");
+            self.account_row.set_subtitle(s.settings_google_signin_sub);
+            self.google_signin_btn.set_visible(true);
             self.sign_out_btn.set_visible(false);
         }
     }
@@ -694,8 +777,18 @@ impl SettingsPage {
         set_group_title_plain(&self.account_group, s.settings_account);
         if !self.sign_out_btn.is_visible() {
             self.account_row.set_title(s.settings_signed_out);
+            self.account_row.set_subtitle(s.settings_google_signin_sub);
         }
+        self.google_signin_btn.set_label(s.settings_google_signin);
         self.sign_out_btn.set_label(s.settings_sign_out);
+        self.login_wait_row
+            .set_title(s.settings_signin_waiting_title);
+        self.login_wait_row
+            .set_subtitle(s.settings_signin_waiting_sub);
+        self.login_done_btn.set_label(s.settings_signin_done_btn);
+        self.login_reopen_btn
+            .set_label(s.settings_signin_reopen_btn);
+        self.login_cancel_btn.set_label(s.cancel_btn);
         self.browser_row.set_title(s.settings_import_browser);
         self.import_browser_btn.set_label(s.settings_import_browser);
         self.paste_row.set_title(s.settings_paste_cookie);

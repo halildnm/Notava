@@ -33,6 +33,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.0.0-alpha.2.1" date="2027-01-02" type="development">
+      <description>
+        <p>Adds 1-click "Sign in with Google" browser flow: opens Google's official YouTube Music sign-in page in your default browser and automatically detects and imports your session cookies once signed in, with an inline waiting banner ("I've Signed In", "Reopen", "Cancel"), Flatpak/Snap browser profile detection, and a quick sign-in button in Library.</p>
+      </description>
+    </release>
     <release version="1.0.0-alpha.2" date="2027-01-01" type="development">
       <description>
         <p>Major Apple Music–inspired UI redesign matching Notava mobile with animated artwork mesh gradient, floating frosted dock, and embedded symbolic icons. Adds YouTube account sign-in &amp; phone sync, full 7-tab Library, Explore &amp; Moods/Genres, Local Music scanner, Offline Downloads, Dual-mode Equalizer (2D Dynamic Tone Pad + 7-Band Manual), Replay stats, Notava AI Studio (Free Wikipedia/MusicBrainz + Ollama/Gemini/OpenAI), Genius lyric highlights, Listen Together rooms, ListenBrainz/Discord Rich Presence, portable backup JSON, and all Phase 2 QA fixes.</p>
